@@ -30,6 +30,8 @@ jobs:
           python-version: '3.12'
       - name: Install locked dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
           npm ci
           for app in dreams polyverse meow swarmera nexus; do
             npm ci --prefix "apps/$app"

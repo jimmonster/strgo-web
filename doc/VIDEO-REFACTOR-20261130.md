@@ -61,3 +61,5 @@
 | `python3 -m unittest discover -s tests -p 'test_*.py'` | 295 / 295 通过，含视频后端 21 项 |
 | `git diff --check` | 通过 |
 | 浏览器手工流程 | H3 / 动作迁移 / IndexTTS2、缓存恢复、目录搜索与四种宽度通过；模拟上游 |
+
+首轮 GitHub 验证发现 runner 没有 `ffprobe`，两个真实 MP4 上传测试因此拒绝素材。CI 已显式安装 FFmpeg（包含 ffprobe），保留全部上传断言，重新验证。
