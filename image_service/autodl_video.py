@@ -5,7 +5,7 @@ import os
 import re
 from urllib.parse import urlsplit, urlunsplit
 
-from .security import PinnedHTTPSConnection, Problem, https_request, public_addresses
+from .security import PinnedHTTPSConnection, Problem, UpstreamHTTPError, https_request, public_addresses
 
 ORIGIN = 'https://www.autodl.art'
 API = ORIGIN + '/api/v1/comfyui'
@@ -17,6 +17,10 @@ OUTPUT_MIMES = {'mp4': 'video/mp4', 'wav': 'audio/wav', 'mp3': 'audio/mpeg', 'fl
 TYPES = {'prompt': 'text', 'string': 'text', 'str': 'text', 'text': 'text', 'int': 'integer',
          'integer': 'integer', 'float': 'number', 'number': 'number',
          'bool': 'boolean', 'boolean': 'boolean', 'enum': 'text'}
+
+
+class AutoDLRejected(Problem):
+    """An explicit authentication rejection, rather than an uncertain submission."""
 
 
 def workflow_id(value):
@@ -161,8 +165,13 @@ class AutoDL:
             headers['Authorization'] = self.token
         if body is not None:
             headers['Content-Type'] = 'application/json'
-        raw = https_request(API + path, method, json.dumps(body).encode() if body is not None else None,
-                            headers, max_bytes=4_000_000, timeout=20)
+        try:
+            raw = https_request(API + path, method, json.dumps(body).encode() if body is not None else None,
+                                headers, max_bytes=4_000_000, timeout=20)
+        except UpstreamHTTPError as error:
+            if error.upstream_status in (401, 403):
+                raise AutoDLRejected(502, 'AutoDL 拒绝访问：令牌无效或没有 ComfyUI API 权限。请在 AutoDL 令牌管理中选择 ComfyUI 分组后保存密钥。') from error
+            raise
         data = json.loads(raw)
         if isinstance(data, dict):
             if 'code' not in data:

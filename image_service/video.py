@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from .autodl_video import AutoDL, MAX_VIDEO_BYTES, OUTPUT_MIMES, links, output_extension, validate_fields, workflow_id
+from .autodl_video import AutoDL, AutoDLRejected, MAX_VIDEO_BYTES, OUTPUT_MIMES, links, output_extension, validate_fields, workflow_id
 from .durability import sync_directory
 from .security import Problem, digest
 from . import video_inputs
@@ -347,6 +347,9 @@ class VideoService:
                 with self.store.connect() as db:
                     fields = video_inputs.provider_fields(db, snapshot['origin'], job, snapshot.get('sourceToken', ''))
                 remote_id = self.provider_for(job).submit(job['workflow_id'], fields)
+            except AutoDLRejected as error:
+                self.update(job['id'], 'failed', error.message)
+                return True
             except Exception:
                 self.update(job['id'], 'unknown', '提交结果待核实，请先检查 AutoDL 任务或账单。')
                 return True

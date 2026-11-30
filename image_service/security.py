@@ -20,6 +20,12 @@ class Problem(Exception):
         self.message = message
 
 
+class UpstreamHTTPError(Problem):
+    def __init__(self, upstream_status, message):
+        super().__init__(502, message)
+        self.upstream_status = upstream_status
+
+
 def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -108,7 +114,7 @@ def https_request(url, method='GET', body=None, headers=None, max_bytes=24 * 102
         if response.status < 200 or response.status >= 300:
             response.read(2048)
             if response.status in (401, 403):
-                raise Problem(502, '模型服务拒绝访问，请检查密钥和账号权限。')
+                raise UpstreamHTTPError(response.status, '模型服务拒绝访问，请检查密钥和账号权限。')
             if response.status == 429:
                 raise Problem(502, '模型服务限流或额度不足，请稍后重试。')
             raise Problem(502, f'上游服务返回 HTTP {response.status}，请检查接口和模型参数。')

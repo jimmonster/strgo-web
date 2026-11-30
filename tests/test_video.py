@@ -16,8 +16,8 @@ from urllib.error import HTTPError
 
 from PIL import Image
 
-from image_service.autodl_video import AutoDL, links, normalize, validate_fields, workflow_id
-from image_service.security import Problem
+from image_service.autodl_video import AutoDL, AutoDLRejected, links, normalize, validate_fields, workflow_id
+from image_service.security import Problem, UpstreamHTTPError
 from image_service.video import VideoService
 from tests import test_image_service as fixtures
 
@@ -168,6 +168,22 @@ class VideoTests(unittest.TestCase):
         self.due()
         self.assertEqual(self.call('GET', '/video/jobs/' + job['id'])[1]['status'], 'unknown')
         self.assertEqual(len(self.provider.calls), 1)
+
+    def test_explicit_auth_rejection_shows_comfyui_permission_error_without_retry(self):
+        for status in (401, 403):
+            with self.subTest(status=status), patch('image_service.autodl_video.https_request',
+                    side_effect=UpstreamHTTPError(status, 'Access denied')):
+                with self.assertRaises(AutoDLRejected) as error:
+                    AutoDL('private-test-token').submit('one', {'prompt': 'A garden'})
+                self.assertIn('ComfyUI', error.exception.message)
+                self.assertNotIn('private-test-token', error.exception.message)
+        with patch.object(self.provider, 'submit', side_effect=AutoDLRejected(502, '请使用 ComfyUI 分组令牌。')) as submit:
+            job = self.submit()
+            self.due(); self.due()
+            result = self.call('GET', '/video/jobs/' + job['id'])[1]
+            self.assertEqual(result['status'], 'failed')
+            self.assertIn('ComfyUI', result['error'])
+            submit.assert_called_once()
 
     def test_restart_recovers_polling_and_interrupted_submission_is_unknown(self):
         job = self.submit()

@@ -50,7 +50,7 @@
 
 现有 2 核/2 GB ECS 继续只处理 API、缓存和归档。结果列表无音视频请求，降低 3 Mbps 公网带宽下的初始加载量。32 MiB 视频使用 Base64 后约 42.7 MiB，若传输方向受 3 Mbps 限制，理论传输约 119 秒，上传超时设为 180 秒；这是带宽估算，不是实机测速。
 
-真实目录和 28 份详情已通过公开接口读取。收费模型未调用，生产令牌、余额、上游质量和 ECS 上线未验收；不能将模拟结果等同于生产出片。测试契约快照位于 `tests/fixtures/autodl-workflows-20261130.json`，仅供离线回归，线上目录与参数仍实时读取 AutoDL。
+真实目录和 28 份详情已通过公开接口读取。用户随后授权一次 3 秒、480p 真实测试。一次提交尝试未取得任务编号；只读查询返回 HTTP 403：`This token does not have permission to access ComfyUI APIs`。真实出片尚未完成，未再次提交，待令牌取得 ComfyUI 分组权限后继续验证；余额、上游质量及 ECS 上线未验收，不能将模拟结果等同于生产出片。测试契约快照位于 `tests/fixtures/autodl-workflows-20261130.json`，仅供离线回归，线上目录与参数仍实时读取 AutoDL。
 
 ### 最终本地回归结果
 
@@ -58,8 +58,10 @@
 | --- | --- |
 | `npm run build:production` | 通过 |
 | `node --test tests/*.test.mjs` | 199 / 199 通过，含视频 UI 8 项 |
-| `python3 -m unittest discover -s tests -p 'test_*.py'` | 295 / 295 通过，含视频后端 21 项 |
+| `python3 -m unittest discover -s tests -p 'test_*.py'` | 296 / 296 通过，含视频后端 22 项 |
 | `git diff --check` | 通过 |
 | 浏览器手工流程 | H3 / 动作迁移 / IndexTTS2、缓存恢复、目录搜索与四种宽度通过；模拟上游 |
 
 首轮 GitHub 验证发现 runner 没有 `ffprobe`，两个真实 MP4 上传测试因此拒绝素材。CI 已显式安装 FFmpeg（包含 ffprobe），保留全部上传断言，重新验证。
+
+用户提供令牌后的只读核对暴露了权限提示缺口：明确的 401 / 403 现直接说明 ComfyUI 分组权限问题，任务记为失败，不再笼统显示提交待核实。新增回归验证这类拒绝只提交一次，超时路径继续保持待核实且不重提。
