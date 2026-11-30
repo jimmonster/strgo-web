@@ -14,9 +14,11 @@ import uuid
 from PIL import Image, UnidentifiedImageError
 
 from .ai_providers import inspect_audio
+from .autodl_video import MEDIA_LIMITS
 from .security import Problem, digest
 
 MAX_BYTES = 4 * 1024 * 1024
+MAX_VIDEO_INPUT_BYTES = 32 * 1024 * 1024
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS video_inputs (
  id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), kind TEXT NOT NULL, slot INTEGER,
@@ -53,23 +55,45 @@ def reference_audio(data):
     return inspect_audio(data)
 
 
+def reference_video(data):
+    mime = 'video/mp4' if data[4:8] == b'ftyp' else 'video/webm' if data[:4] == b'\x1aE\xdf\xa3' else None
+    if mime is None:
+        raise Problem(400, '请选择有效的 MP4 或 WebM 参考视频。')
+    with tempfile.NamedTemporaryFile(suffix='.mp4' if mime == 'video/mp4' else '.webm') as handle:
+        handle.write(data)
+        handle.flush()
+        try:
+            result = subprocess.run(['ffprobe', '-v', 'error', '-protocol_whitelist', 'file',
+                                     '-show_entries', 'format=duration:stream=codec_type,width,height',
+                                     '-of', 'json', handle.name], capture_output=True, timeout=15, check=True)
+            info = json.loads(result.stdout)
+            streams = [stream for stream in info.get('streams', []) if stream.get('codec_type') == 'video']
+            if not streams or not 0 < float(info['format']['duration']) <= 605 or any(
+                    not 0 < stream.get('width', 0) * stream.get('height', 0) <= 16_777_216 for stream in streams):
+                raise ValueError()
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError) as error:
+            raise Problem(400, '参考视频无效、超过 10 分钟，或服务器缺少 ffprobe。') from error
+    return mime
+
+
 def upload(store, user, payload):
     kind, name, request_id, slot = payload.get('kind'), payload.get('name'), payload.get('requestId'), payload.get('slot')
     encoded = payload.get('data')
-    if kind not in ('image', 'audio') or not isinstance(name, str) or not 1 <= len(name) <= 160:
+    if kind not in MEDIA_LIMITS or not isinstance(name, str) or not 1 <= len(name) <= 160:
         raise Problem(400, '素材类型或文件名无效。')
-    if type(slot) is not int or not 0 <= slot < (9 if kind == 'image' else 3):
+    if type(slot) is not int or not 0 <= slot < MEDIA_LIMITS[kind]:
         raise Problem(400, '素材位置无效。')
     if not isinstance(request_id, str) or not re.fullmatch(r'[a-f0-9-]{16,80}', request_id):
         raise Problem(400, '上传缺少请求编号。')
-    if not isinstance(encoded, str) or not 0 < len(encoded) <= 4 * ((MAX_BYTES + 2) // 3):
-        raise Problem(413, '每份参考素材最多 4 MiB。')
+    maximum = MAX_VIDEO_INPUT_BYTES if kind == 'video' else MAX_BYTES
+    if not isinstance(encoded, str) or not 0 < len(encoded) <= 4 * ((maximum + 2) // 3):
+        raise Problem(413, '图片和音频最多 4 MiB，参考视频最多 32 MiB。')
     try:
         data = base64.b64decode(encoded, validate=True)
     except (ValueError, binascii.Error) as error:
         raise Problem(400, '素材编码无效。') from error
-    if not 0 < len(data) <= MAX_BYTES:
-        raise Problem(413, '每份参考素材最多 4 MiB。')
+    if not 0 < len(data) <= maximum:
+        raise Problem(413, '图片和音频最多 4 MiB，参考视频最多 32 MiB。')
     if kind == 'image':
         try:
             with Image.open(io.BytesIO(data)) as image:
@@ -77,8 +101,10 @@ def upload(store, user, payload):
                 if not mime or max(image.size) > 8192 or image.width * image.height > 16_777_216:
                     raise ValueError()
                 image.verify()
-        except (ValueError, OSError, UnidentifiedImageError, Image.DecompressionBombError) as error:
+        except (ValueError, OSError, SyntaxError, UnidentifiedImageError, Image.DecompressionBombError) as error:
             raise Problem(400, '请选择有效的 JPG、PNG 或 WebP 图片，最多 1600 万像素。') from error
+    elif kind == 'video':
+        mime = reference_video(data)
     else:
         try:
             mime, _ = reference_audio(data)
@@ -131,13 +157,15 @@ def slots(store, user_id):
 
 def bind(db, job_id, user_id, schema, fields):
     for field in schema:
-        if field['kind'] not in ('image', 'audio') or field['name'] not in fields:
+        if field['kind'] not in MEDIA_LIMITS or field['name'] not in fields:
             continue
         identifier = fields[field['name']]
         row = db.execute('SELECT * FROM video_inputs WHERE id=? AND user_id=? AND kind=?',
                          (identifier, user_id, field['kind'])).fetchone()
         if not row:
             raise Problem(400, '参考素材不存在或不属于当前账号，请重新选择。')
+        if field.get('accept') and row['mime'] not in field['accept']:
+            raise Problem(400, f'{field["name"]} 不支持该文件格式，请按当前工作流要求重新上传。')
         db.execute('INSERT INTO video_job_inputs VALUES(?,?,?)', (job_id, identifier, field['name']))
 
 

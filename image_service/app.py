@@ -858,9 +858,10 @@ class HTTPHandler(BaseHTTPRequestHandler):
                     length = int(self.headers.get('Content-Length', '-1'))
                 except ValueError:
                     length = -1
-                if not 0 <= length <= (1024 * 1024 if ai_request else 7 * 1024 * 1024):
-                    raise Problem(413, '请求体无效或超过 7 MiB。')
-                self.connection.settimeout(60 if self.path == API + '/video/inputs' else 20)
+                maximum = 45 * 1024 * 1024 if self.path == API + '/video/inputs' else (1024 * 1024 if ai_request else 7 * 1024 * 1024)
+                if not 0 <= length <= maximum:
+                    raise Problem(413, '请求体无效或超过接口大小限制。')
+                self.connection.settimeout(180 if self.path == API + '/video/inputs' else 20)
                 payload = json.loads(self.rfile.read(length) or b'{}')
             peer = self.client_address[0]
             ip = self.headers.get('X-Real-IP', peer) if peer in ('127.0.0.1', '::1') else peer

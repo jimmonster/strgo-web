@@ -4,12 +4,17 @@ const $ = id => document.getElementById(id);
 const api = '/api/image/video', adminApi = '/api/image/admin/video';
 const labels = {
   duration: '生成时长（秒）', audio_duration: '生成时长（秒）', video_duration: '生成时长（秒）',
+  style_preset: '风格预设', prompt_text: '配音文本', emo_control_method: '情绪控制方式', emo_random: '随机情绪',
+  emo_happy: '喜悦', emo_angry: '愤怒', emo_sad: '悲伤', emo_afraid: '恐惧', emo_disgusted: '厌恶', emo_melancholic: '低落', emo_surprised: '惊讶', emo_calm: '平静',
   resolution: '分辨率 / 画幅', seed: '随机种子', random_seed: '随机种子', noise_seed: '随机种子', mode: '生成模式',
 };
 const durationNames = ['duration', 'video_duration', 'audio_duration'];
 const pendingGrants = new Map();
 const statuses = { queued: '排队中', submitting: '提交中', running: '生成中', saving: '正在保存', complete: '已保存', failed: '失败', unknown: '结果待核实，请检查 AutoDL 任务' };
-const references = { image: Array(9).fill(null), audio: Array(3).fill(null) };
+const references = { image: Array(9).fill(null), audio: Array(3).fill(null), video: Array(1).fill(null) };
+const mediaLabels = { image: '参考图', audio: '参考音频', video: '参考视频' };
+const fieldLabels = { first_frame: '首帧', last_frame: '尾帧', prompt_simple: '音色参考', emo_ref_audio: '情绪参考' };
+let catalog = [], enabledWorkflows = [], catalogBusy = false;
 let session, workflows = [], allowed = false, ready = false, pending, sending = false;
 let offset = 0, latest = '', serial = 0, timer, keyRevision = 0;
 let memberSearchRevision = 0;
@@ -22,13 +27,30 @@ function node(tag, text, attributes = {}) {
 }
 function userText(tag, text, attributes = {}) { return node(tag, text, { ...attributes, 'data-strgo-user-content': '' }); }
 function option(value, text) { return userText('option', text, { value }); }
-function request(path, method = 'GET', body) { return requestJSON(path, { method, body, csrf: session?.csrf }); }
+async function request(path, method = 'GET', body) {
+  if (!path.startsWith(adminApi + '/workflows') && path !== adminApi + '/catalog') return requestJSON(path, { method, body, csrf: session?.csrf });
+  const response = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(60000),
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session?.csrf || '' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  if (!(response.headers.get('content-type') || '').includes('application/json')) throw new Error('账号服务暂时不可用，请稍后重试。');
+  const value = await response.json();
+  if (!response.ok) { const error = new Error(typeof value.error === 'string' ? value.error : '工作流操作失败。'); error.status = response.status; throw error; }
+  return value;
+}
 function notice(text) { $('notice').textContent = text; $('notice').hidden = !text; }
 function activeWorkflow() { return workflows.find(workflow => workflow.id === $('workflow').value); }
 function mediaField(kind, slot) { return activeWorkflow()?.fields.find(field => field.kind === kind && field.slot === slot); }
 function preferenceKey() { return 'strgo:video:settings:' + session.user.id; }
 function preferences() {
-  try { return JSON.parse(localStorage.getItem(preferenceKey()) || '{}'); } catch { return {}; }
+  try { const saved = JSON.parse(localStorage.getItem(preferenceKey()) || '{}'); return saved && typeof saved === 'object' ? saved : {}; } catch { return {}; }
+}
+function updatePromptCount() { $('prompt-count').textContent = $('prompt').value.length + ' / ' + $('prompt').maxLength; }
+function renderWorkflowOptions(selected = $('workflow').value) {
+  const query = $('workflow-search').value.trim().toLowerCase();
+  const matches = workflows.filter(item => (item.title + ' ' + item.id).toLowerCase().includes(query));
+  $('workflow').replaceChildren(...(matches.length ? matches.map(entry => option(entry.id, entry.title)) : [option('', '没有匹配的工作流')]));
+  $('workflow').disabled = !matches.length;
+  if (matches.some(item => item.id === selected)) $('workflow').value = selected;
 }
 function integerChoices(field) {
   if (field.kind !== 'integer') return null;
@@ -55,13 +77,14 @@ function control(field, title = labels[field.name] || field.name, range = null) 
     if (Number.isFinite(field.default)) input.value = field.default;
   } else {
     input = node('input', null, { type: 'text' });
-    input.maxLength = Math.min(12000, field.max_length || 12000);
+    input.maxLength = Math.min(100000, field.max_length || 20000);
     if (typeof field.default === 'string') input.value = field.default;
   }
   input.required = field.required; input.name = field.name; input.setAttribute('form', 'generate');
   label.append(input); return label;
 }
-function scalarFields() { return activeWorkflow()?.fields.filter(field => !['image', 'audio'].includes(field.kind) && field.name !== 'prompt') || []; }
+function promptField() { return activeWorkflow()?.fields.find(field => ['prompt', 'prompt_text'].includes(field.name) && field.kind === 'text'); }
+function scalarFields() { return activeWorkflow()?.fields.filter(field => !Object.hasOwn(references, field.kind) && field.name !== promptField()?.name) || []; }
 function parameterInputs() { return $('fields').querySelectorAll('input[name],select[name]'); }
 function renderFields() {
   const workflow = activeWorkflow(), saved = preferences();
@@ -69,6 +92,7 @@ function renderFields() {
   const duration = durationNames.map(name => extra.find(field => field.name === name)).find(Boolean);
   const resolution = extra.find(field => field.name === 'resolution');
   for (const [id, title, field] of [['duration-choice', '生成时长', duration], ['resolution-choice', '视频分辨率', resolution]]) {
+    $(id).hidden = !field;
     const range = field && !field.options ? integerChoices(field) : null;
     if (field && (field.options || range || field.kind === 'boolean')) {
       $(id).replaceChildren(control(field, title, range));
@@ -83,48 +107,68 @@ function renderFields() {
   }
   $('extra-fields').replaceChildren(...extra.map(field => control(field)));
   $('extra-fields').hidden = !extra.length;
-  if (saved.workflowId === workflow?.id && saved.values && typeof saved.values === 'object') {
+  const savedValues = saved.byWorkflow?.[workflow?.id] || (saved.workflowId === workflow?.id ? saved.values : null);
+  if (savedValues && typeof savedValues === 'object') {
     for (const input of parameterInputs()) {
-      const value = saved.values[input.name];
+      const value = savedValues[input.name];
       if (typeof value === 'string' && (!input.options || [...input.options].some(option => option.value === value))) input.value = value;
     }
   }
-  $('prompt').maxLength = Math.min(12000, workflow?.fields.find(field => field.name === 'prompt')?.max_length || 12000);
+  const prompt = promptField();
+  $('prompt-section').hidden = !prompt;
+  $('prompt').required = !!prompt?.required;
+  $('prompt').maxLength = Math.min(100000, prompt?.max_length || 20000);
+  $('prompt').minLength = prompt?.min_length || 0;
+  $('prompt').name = prompt?.name || 'prompt';
+  document.querySelector('.prompt-label').textContent = (prompt?.name === 'prompt_text' ? '配音文本' : '视频提示词') + (prompt?.required ? ' · 必填' : ' · 选填');
+  $('prompt').value = saved.drafts?.[workflow?.id] || '';
+  updatePromptCount();
+  const counts = Object.entries(references).map(([kind]) => [kind, workflow?.fields.filter(field => field.kind === kind).length || 0]);
+  $('workflow-summary').textContent = workflow ? counts.filter(([,count]) => count).map(([kind,count]) => count + ' 个' + mediaLabels[kind]).join(' · ') || '纯文本生成，无需参考素材' : '请先在设置中启用工作流';
+  $('workflow-source').hidden = !workflow;
+  if (workflow) $('workflow-source').href = workflow.url;
+  $('generate-button').textContent = workflow?.id.startsWith('indextts') ? '生成配音' : '开始生成';
   renderSlots();
 }
 function saveParameterPreferences() {
   try {
     const values = Object.fromEntries([...parameterInputs()].map(input => [input.name, input.value]));
-    localStorage.setItem(preferenceKey(), JSON.stringify({ workflowId: activeWorkflow()?.id, values }));
+    const saved = preferences(), workflowId = activeWorkflow()?.id;
+    localStorage.setItem(preferenceKey(), JSON.stringify({ ...saved, workflowId, values, byWorkflow: { ...saved.byWorkflow, [workflowId]: values }, drafts: { ...saved.drafts, [workflowId]: $('prompt').value } }));
   } catch { /* Parameter settings remain active for this page. */ }
 }
 async function loadWorkflows() {
+  const owner = session?.user?.id;
   const data = await request(api + '/workflows'), previous = activeWorkflow();
+  if (session?.user?.id !== owner) return;
   workflows = data.workflows; allowed = data.allowed; ready = data.ready;
   $('create').hidden = !allowed;
   notice(!allowed ? '此账号尚未获得生成权限。已保存的视频仍可播放。' : !workflows.length ? '暂无可用视频工作流。' : !ready ? '请在设置中配置接口密钥。' : '');
   $('workflow').disabled = !workflows.length;
-  $('workflow').replaceChildren(...(workflows.length ? workflows.map(entry => option(entry.id, entry.title)) : [option('', '暂无可用工作流')]));
+  renderWorkflowOptions(previous?.id || preferences().workflowId);
   const selected = previous?.id || preferences().workflowId;
-  if (workflows.some(entry => entry.id === selected)) $('workflow').value = selected;
+  if ([...$('workflow').options].some(entry => entry.value === selected)) $('workflow').value = selected;
   if (JSON.stringify(previous) !== JSON.stringify(activeWorkflow()) || !$('image-slots').children.length) renderFields();
 }
-function clearReference(kind, slot) {
+async function clearReference(kind, slot) {
   if (sending) return;
   const record = references[kind][slot];
   if (record?.uploading) { notice('素材仍在缓存，请稍候再删除。'); return; }
-  references[kind][slot] = null;
-  if (record) {
+  if (!record) return;
+  record.uploading = true; renderSlots();
+  try {
+    if (record.asset) await request(api + '/inputs/' + record.asset.id, 'DELETE', {});
+    if (references[kind][slot] === record) references[kind][slot] = null;
     URL.revokeObjectURL(record.url);
-    if (record.asset) request(api + '/inputs/' + record.asset.id, 'DELETE', {}).catch(() => {});
-  }
-  pending = null; renderSlots();
+    pending = null;
+  } catch (error) { notice('删除未完成：' + error.message); }
+  finally { record.uploading = null; renderSlots(); }
 }
 async function selectReference(kind, slot, file) {
   if (!file || sending) return;
-  if (!file.size || file.size > 4 * 1024 * 1024 || file.name.length > 160) { notice('每份参考素材最多 4 MiB，文件名最多 160 字符。'); return; }
-  const supported = kind === 'image' ? /\.(png|jpe?g|webp)$/i : /\.(mp3|wav|flac|m4a|mp4)$/i;
-  if (!supported.test(file.name)) { notice(kind === 'image' ? '请选择 JPG、PNG 或 WebP 图片。' : '请选择 MP3、WAV、FLAC 或 M4A 音频。'); return; }
+  if (!file.size || file.size > (kind === 'video' ? 32 : 4) * 1024 * 1024 || file.name.length > 160) { notice('图片和音频最多 4 MiB，视频最多 32 MiB，文件名最多 160 字符。'); return; }
+  const supported = kind === 'image' ? /\.(png|jpe?g|webp)$/i : kind === 'video' ? /\.(mp4|webm)$/i : /\.(mp3|wav|flac|m4a|mp4)$/i;
+  if (!supported.test(file.name)) { notice('请选择当前工作流支持的图片、音频或视频文件。'); return; }
   const record = { file, name: file.name, url: URL.createObjectURL(file), requestId: crypto.randomUUID() };
   const old = references[kind][slot];
   if (old?.uploading) { URL.revokeObjectURL(record.url); notice('该素材位仍在缓存，请稍候再替换。'); return; }
@@ -148,20 +192,22 @@ async function selectReference(kind, slot, file) {
 }
 function renderSlots() {
   for (const [kind, records] of Object.entries(references)) {
-    const slots = records.map((record, slot) => {
-      const label = (kind === 'image' ? '参考图 ' : '音频 ') + (slot + 1);
+    const fields = activeWorkflow()?.fields.filter(field => field.kind === kind) || [];
+    $(kind + '-slots').closest('.' + kind + '-group').hidden = !fields.length;
+    $(kind + '-limit').textContent = '（最多 ' + fields.length + ' 份）';
+    const slots = fields.map(field => {
+      const slot = field.slot, record = records[slot];
+      const label = (fieldLabels[field.name] || mediaLabels[kind] + ' ' + (slot + 1)) + (field.required ? ' · 必填' : '');
       const container = node('div', null, { class: 'media-slot' + (record?.uploading ? ' uploading' : ''), 'data-kind': kind, 'data-slot': slot });
-      const supported = !activeWorkflow() || !!mediaField(kind, slot);
-      const button = node('button', null, { type: 'button', class: 'slot-button' + (record ? ' has-file' : '') + (supported ? '' : ' unsupported'), 'aria-label': (record ? '预览' : '导入') + label });
-      const input = node('input', null, { type: 'file', hidden: '', accept: kind === 'image' ? 'image/jpeg,image/png,image/webp' : 'audio/mpeg,audio/wav,audio/flac,audio/mp4,.mp3,.wav,.flac,.m4a,.mp4' });
+      const button = node('button', null, { type: 'button', class: 'slot-button' + (record ? ' has-file' : ''), 'aria-label': (record ? '预览' : '导入') + label });
+      const input = node('input', null, { type: 'file', hidden: '', accept: field.accept?.join(',') || (kind === 'image' ? 'image/jpeg,image/png,image/webp' : kind === 'video' ? 'video/mp4,video/webm' : 'audio/mpeg,audio/wav,audio/flac,audio/mp4') });
       input.onchange = () => { selectReference(kind, slot, input.files[0]); input.value = ''; };
       if (record && kind === 'image') button.append(node('img', null, { src: record.url, alt: record.name }));
-      else button.append(node('span', record ? '♫' : '+', { class: 'slot-symbol', 'aria-hidden': 'true' }));
-      button.append(userText('span', kind === 'audio' && record ? record.name : label, { class: 'slot-label' }));
+      else button.append(node('span', record ? (kind === 'video' ? '▶' : '♫') : '+', { class: 'slot-symbol', 'aria-hidden': 'true' }));
+      button.append(userText('span', kind !== 'image' && record ? record.name : label, { class: 'slot-label' }));
       button.onclick = () => {
         if (record) previewReference(kind, slot, input);
-        else if (supported) input.click();
-        else notice('当前接口不支持该素材位置，请在设置中更换工作流。');
+        else input.click();
       };
       container.append(button, input);
       if (record) {
@@ -187,7 +233,7 @@ function showPreview(title, content, actions) {
 }
 function previewReference(kind, slot, input) {
   const record = references[kind][slot]; if (!record) return;
-  const content = node(kind === 'image' ? 'img' : 'audio', null, { src: record.url, ...(kind === 'image' ? { alt: record.name } : { controls: '' }) });
+  const content = node(kind === 'image' ? 'img' : kind, null, { src: record.url, ...(kind === 'image' ? { alt: record.name } : { controls: '', playsinline: '' }) });
   const replace = node('button', '替换素材', { type: 'button' });
   replace.onclick = () => { $('preview').close(); input.click(); };
   const remove = node('button', '删除素材', { type: 'button' });
@@ -195,14 +241,15 @@ function previewReference(kind, slot, input) {
   showPreview(record.name, content, [replace, remove]);
 }
 function previewVideo(job, path) {
-  const video = node('video', null, { src: path, controls: '', playsinline: '', preload: 'metadata' });
-  showPreview(job.title, video, [node('a', '下载视频', { href: path + '?download=1', download: '' })]);
+  const video = node(path.endsWith('.mp4') ? 'video' : 'audio', null, { src: path, controls: '', playsinline: '', preload: 'metadata' });
+  showPreview(job.title, video, [node('a', '下载结果', { href: path + '?download=1', download: '' })]);
 }
 function jobCard(job, path) {
   const article = node('article', null, { class: 'job-card', 'data-job': job.id });
   if (path) {
     const open = node('button', null, { type: 'button', class: 'video-open', 'aria-label': '播放 ' + job.title });
-    open.append(node('video', null, { src: path, muted: '', playsinline: '', preload: 'metadata', tabindex: '-1', 'aria-hidden': 'true' }), node('span', '▶', { class: 'play-mark', 'aria-hidden': 'true' }));
+    open.dataset.path = path;
+    open.append(node('span', path.endsWith('.mp4') ? '▶' : '♫', { class: 'play-mark', 'aria-hidden': 'true' }));
     open.onclick = () => previewVideo(job, path); article.append(open);
   } else article.append(node('div', statuses[job.status] || job.status, { class: 'job-status' }));
   const body = node('div', null, { class: 'job-body' });
@@ -229,13 +276,14 @@ async function loadJobs(append = false) {
   }
 }
 function scalarValues() {
-  const result = { prompt: $('prompt').value.trim() };
+  const result = {};
+  if (promptField() && $('prompt').value.trim()) result[promptField().name] = $('prompt').value.trim();
   for (const field of scalarFields()) {
     const value = $('fields').querySelector('[name="' + field.name + '"]').value;
     if (value === '') continue;
     if (field.options) result[field.name] = field.options[Number(value)];
     else if (field.kind === 'boolean') result[field.name] = value === '0';
-    else if (['integer', 'number'].includes(field.kind)) result[field.name] = Number(value);
+    else if (['integer', 'number'].includes(field.kind)) result[field.name] = field.kind === 'integer' && !Number.isSafeInteger(Number(value)) ? value : Number(value);
     else result[field.name] = value;
   }
   return result;
@@ -249,7 +297,7 @@ function prepareJob() {
     if (session.user.role === 'admin') openSettings();
     return;
   }
-  if (!$('prompt').reportValidity()) return;
+  if (promptField() && !$('prompt').reportValidity()) return;
   for (const input of parameterInputs()) {
     if (!input.checkValidity()) { input.reportValidity(); return; }
   }
@@ -257,10 +305,11 @@ function prepareJob() {
   for (const [kind, records] of Object.entries(references)) {
     for (let slot = 0; slot < records.length; slot++) {
       const field = mediaField(kind, slot), record = records[slot];
+      if (!field) continue;
       if (record?.uploading) { notice('请等参考素材完成服务器缓存后再生成。'); return; }
       if (record && !field) { notice('当前接口不支持' + (kind === 'image' ? '参考图 ' : '音频 ') + (slot + 1) + '，请删除该素材或更换接口。'); return; }
       if (!record && field?.required) { notice('请导入必填素材' + (kind === 'image' ? '参考图 ' : '音频 ') + (slot + 1) + '。'); return; }
-      if (record) picks.push({ name: field.name, kind, record });
+      if (record) picks.push({ name: field.name, kind, slot, record });
     }
   }
   const fields = scalarValues();
@@ -271,6 +320,7 @@ function prepareJob() {
   if (!same) pending = { workflowId: workflow.id, fields, picks };
   const duration = fields.duration ?? fields.video_duration ?? fields.audio_duration;
   $('confirm-workflow').textContent = [workflow.title, duration ? duration + ' 秒' : '', picks.length + ' 份参考素材'].filter(Boolean).join(' · ');
+  $('confirm-source').href = workflow.url;
   $('confirm').returnValue = ''; $('confirm').showModal();
 }
 async function uploadReference(pick) {
@@ -285,7 +335,7 @@ async function uploadReference(pick) {
     reader.readAsDataURL(record.file);
   });
   const response = await fetch(api + '/inputs', {
-    method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(90000),
+    method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(180000),
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': session.csrf },
     body: JSON.stringify({ kind: pick.kind, slot: pick.slot, name: record.name, requestId: record.requestId, data: encoded }),
   });
@@ -294,15 +344,15 @@ async function uploadReference(pick) {
   record.asset = data; record.fingerprint = data.sha256; return data.id;
 }
 async function loadReferences() {
+  const owner = session?.user?.id;
   const data = await request(api + '/inputs');
-  await Promise.all(data.inputs.map(async asset => {
-    const response = await fetch(api + '/inputs/' + asset.id, { credentials: 'same-origin', signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error('已缓存素材暂时无法读取，请重新登录后刷新。');
-    const blob = await response.blob(), url = URL.createObjectURL(blob);
+  if (session?.user?.id !== owner) return;
+  for (const asset of data.inputs) {
+    if (!references[asset.kind] || !Number.isInteger(asset.slot) || asset.slot < 0 || asset.slot >= references[asset.kind].length) continue;
     references[asset.kind][asset.slot] = {
-      name: asset.name, mime: asset.mime, url, asset, fingerprint: asset.sha256, requestId: null,
+      name: asset.name, mime: asset.mime, url: api + '/inputs/' + asset.id, asset, fingerprint: asset.sha256, requestId: null,
     };
-  }));
+  }
   renderSlots();
 }
 async function sendJob() {
@@ -346,15 +396,21 @@ function action(label, callback) {
   return button;
 }
 async function loadAdmin() {
+  const owner = session?.user?.id;
   const [current, config] = await Promise.all([request(adminApi + '/workflows'), request(adminApi + '/config')]);
-  keyRevision = config.revision; $('api-key').value = ''; $('key-status').textContent = config.configured ? '已配置密钥，留空保留现有密钥。' : '尚未配置密钥。';
+  if (session?.user?.id !== owner || session?.user?.role !== 'admin') return;
+  keyRevision = config.revision; $('key-status').textContent = config.configured ? '已配置密钥，留空保留现有密钥。' : '尚未配置密钥。';
   const active = current.workflows.filter(item => item.enabled);
+  enabledWorkflows = current.workflows;
   $('enabled').replaceChildren(...active.map(item => {
     const article = node('article');
     article.append(
       userText('strong', item.title), node('p', item.id),
       node('a', '官方工作流 ↗', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }),
-      node('p', item.submitUrl), action('停用', async () => {
+      action('更新参数', async () => {
+        await request(adminApi + '/workflows', 'POST', { workflow: item.id });
+        await Promise.all([loadAdmin(), loadWorkflows()]);
+      }), action('停用', async () => {
         if (!confirm('停用这个工作流？')) return;
         await request(adminApi + '/workflows/' + item.id, 'DELETE', {});
         await Promise.all([loadAdmin(), loadWorkflows()]);
@@ -362,7 +418,56 @@ async function loadAdmin() {
     );
     return article;
   }));
+  renderCatalog();
 }
+async function enableWorkflow(identifier) {
+  await request(adminApi + '/workflows', 'POST', { workflow: identifier });
+  await Promise.all([loadAdmin(), loadWorkflows()]);
+}
+function renderCatalog() {
+  const query = $('catalog-search').value.trim().toLowerCase();
+  const selected = new Set(enabledWorkflows.filter(item => item.enabled).map(item => item.id));
+  $('catalog-list').replaceChildren(...catalog.filter(item => (item.title + ' ' + item.id).toLowerCase().includes(query)).map(item => {
+    const article = node('article', null, { 'data-workflow-id': item.id });
+    article.append(userText('strong', item.title), userText('p', item.description || item.id), node('a', '官方说明 ↗', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }));
+    const button = action(selected.has(item.id) ? '已启用 · 更新' : '启用', () => enableWorkflow(item.id));
+    button.disabled = catalogBusy;
+    article.append(button); return article;
+  }));
+}
+$('load-catalog').onclick = () => adminAction($('load-catalog'), async () => {
+  $('catalog-status').textContent = '正在加载官方目录…';
+  const result = await request(adminApi + '/catalog');
+  catalog = result.workflows;
+  $('catalog-panel').hidden = false;
+  $('catalog-status').textContent = '共 ' + catalog.length + ' 个官方工作流';
+  renderCatalog();
+});
+$('catalog-search').oninput = renderCatalog;
+$('add-workflow').onsubmit = event => {
+  event.preventDefault();
+  adminAction($('add-workflow').querySelector('button'), async () => {
+    await enableWorkflow($('workflow-url').value.trim()); $('workflow-url').value = '';
+  });
+};
+$('enable-all').onclick = () => adminAction($('enable-all'), async () => {
+  if (catalogBusy) return;
+  catalogBusy = true; renderCatalog();
+  let succeeded = 0;
+  const failed = [];
+  try {
+    for (const item of catalog) {
+      $('catalog-status').textContent = '同步 ' + (succeeded + failed.length + 1) + ' / ' + catalog.length + '：' + item.title;
+      try { await request(adminApi + '/workflows', 'POST', { workflow: item.id }); succeeded++; }
+      catch (error) { failed.push(item.title + '：' + error.message); }
+    }
+  } finally {
+    catalogBusy = false;
+    await Promise.all([loadAdmin(), loadWorkflows()]);
+    $('catalog-status').textContent = '已启用 ' + succeeded + ' 个工作流。' + (failed.length ? '未完成：' + failed.join('；') : '');
+    renderCatalog();
+  }
+});
 function updateGrantSelection() {
   $('member-selection').textContent = pendingGrants.size ? '待授权 ' + pendingGrants.size + ' 位成员' : '';
 }
@@ -427,6 +532,9 @@ async function openSettings() {
 }
 function clearPrivate() {
   ++serial; $('jobs').replaceChildren(); latest = ''; pending = null;
+  session = null; allowed = ready = false; workflows = []; catalog = []; enabledWorkflows = [];
+  $('admin').hidden = true; $('enabled').replaceChildren(); $('catalog-list').replaceChildren();
+  $('catalog-panel').hidden = true; clearMemberResults(); pendingGrants.clear(); updateGrantSelection();
   if ($('preview').open) $('preview').close(); closePreview();
   if ($('settings').open) $('settings').close();
   $('api-key').value = ''; $('prompt').value = '';
@@ -452,6 +560,8 @@ $('settings').addEventListener('close', () => {
 });
 $('open-settings').onclick = openSettings;
 $('workflow').onchange = () => { pending = null; renderFields(); saveParameterPreferences(); };
+$('workflow-search').oninput = () => { saveParameterPreferences(); renderWorkflowOptions(); pending = null; renderFields(); };
+$('prompt').oninput = () => { updatePromptCount(); saveParameterPreferences(); };
 $('fields').oninput = event => { if (event.target.name) saveParameterPreferences(); };
 $('member-query').oninput = clearMemberResults;
 $('member-search').onsubmit = event => { event.preventDefault(); loadMembers(); };

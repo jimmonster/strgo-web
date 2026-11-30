@@ -12,37 +12,41 @@
 <body>
   <header><a href="/">STRGO</a><strgo-navigation></strgo-navigation></header>
   <main>
-    <h1>AI 视频</h1>
+    <div class="page-heading"><div><p class="eyebrow">AutoDL · ComfyUI</p><h1>AI 视频</h1><p class="page-subtitle">选工作流，放入素材，开始创作。</p></div><button id="open-settings" type="button" class="settings-button">设置</button></div>
     <p id="notice" role="status">正在检查账号与权限…</p>
     <section id="create" hidden aria-label="视频操作台">
       <form id="generate" novalidate>
         <fieldset id="composer">
+          <div class="step-heading"><span>01</span><h2>选择工作流</h2></div>
+          <label for="workflow-search" class="sr-only">搜索工作流</label><input id="workflow-search" type="search" placeholder="搜索工作流名称…" autocomplete="off">
+          <div id="fields">
+            <label for="workflow" class="workflow-label">生成工作流<select id="workflow" disabled></select></label>
+            <p id="workflow-summary" class="hint" role="status"></p>
+            <a id="workflow-source" target="_blank" rel="noopener noreferrer" hidden>查看官方说明与价格 ↗</a>
+            <div class="generation-choices"><div id="duration-choice"></div><div id="resolution-choice"></div></div>
+            <div id="extra-fields" class="parameter-grid" hidden></div>
+          </div>
+          <div class="step-heading"><span>02</span><h2>创作内容</h2></div>
+          <div id="prompt-section"><label class="prompt-label" for="prompt">视频提示词</label><textarea id="prompt" name="prompt" rows="5" maxlength="20000" placeholder="描述主体、动作、场景、镜头和对白…"></textarea><p id="prompt-count" class="hint"></p></div>
           <div class="reference-board">
             <div class="image-group">
-              <div class="section-label"><h2>参考图<span>（最多9张）</span></h2></div>
+              <div class="section-label"><h3>参考图 <span id="image-limit"></span></h3></div>
               <div id="image-slots" class="image-grid" aria-label="参考图片"></div>
             </div>
             <div class="audio-group">
-              <div class="section-label"><h2>音频<span>（最多3段）</span></h2></div>
+              <div class="section-label"><h3>参考音频 <span id="audio-limit"></span></h3></div>
               <div id="audio-slots" class="audio-grid" aria-label="参考音频"></div>
             </div>
+            <div class="video-group"><div class="section-label"><h3>参考视频 <span id="video-limit"></span></h3></div><div id="video-slots" class="video-input-grid" aria-label="参考视频"></div></div>
           </div>
-          <label class="prompt-label" for="prompt">视频提示词</label>
-          <textarea id="prompt" name="prompt" rows="4" required maxlength="12000" placeholder="描述画面、动作、镜头，以及参考素材的使用方式…"></textarea>
-          <div id="fields">
-            <div class="generation-choices">
-              <label for="workflow">生成工作流<select id="workflow" disabled></select></label>
-              <div id="duration-choice"></div>
-              <div id="resolution-choice"></div>
-            </div>
-            <div id="extra-fields" class="parameter-grid" hidden></div>
-          </div>
+          <p class="hint" id="media-hint">点击素材可预览、替换或删除。图片和音频最多 4 MiB，视频最多 32 MiB。</p>
           <button id="generate-button" class="generate-button" type="submit">生成视频</button>
+          <p class="submission-note">由 AutoDL 执行并计费，生成结果自动保存。</p>
         </fieldset>
       </form>
     </section>
     <section id="archive" hidden aria-label="生成视频列表">
-      <div class="list-toolbar"><h2>生成的视频</h2><div><button id="refresh" type="button" class="quiet">刷新</button><button id="open-settings" type="button" class="settings-button">设置</button></div></div>
+      <div class="list-toolbar"><h2>生成记录</h2><button id="refresh" type="button" class="quiet">刷新</button></div>
       <p id="archive-status" role="status"></p>
       <div id="jobs" class="video-grid"></div>
       <button id="more" type="button" hidden>查看更多</button>
@@ -55,7 +59,13 @@
         <h3>AutoDL 接口</h3>
         <label>密钥<input id="api-key" type="password" autocomplete="new-password" maxlength="2048" placeholder="输入 AutoDL ComfyUI 密钥"></label>
         <p id="key-status" class="hint"></p>
+      </section>
+      <section>
+        <div class="list-toolbar"><h3>工作流目录</h3><button id="load-catalog" type="button">加载官方目录</button></div>
+        <p class="hint">启用后即可在操作台选择，参数与素材数量按官方工作流显示。</p>
         <div id="enabled"></div>
+        <form id="add-workflow"><label>工作流链接或 ID<input id="workflow-url" required maxlength="300" placeholder="粘贴 AutoDL 工作流链接"></label><button type="submit">添加 / 更新</button></form>
+        <div id="catalog-panel" hidden><label>搜索目录<input id="catalog-search" type="search" placeholder="搜索名称或 ID"></label><button id="enable-all" type="button">启用全部工作流</button><p id="catalog-status" role="status"></p><div id="catalog-list"></div></div>
       </section>
       <section>
         <h3>成员生成权限</h3>
@@ -80,7 +90,7 @@
   <dialog id="confirm" aria-labelledby="confirm-title">
     <form method="dialog">
       <h2 id="confirm-title">提交付费任务</h2><p id="confirm-workflow"></p>
-      <p>AutoDL 将按所选接口收费，提交后会传入选中的参考素材。视频完成后自动保存到服务器。</p>
+      <p>AutoDL 将按所选工作流收费，结果完成后自动保存到服务器。</p><a id="confirm-source" target="_blank" rel="noopener noreferrer">查看此工作流的官方价格 ↗</a>
       <div class="preview-actions"><button value="cancel">取消</button><button value="submit" class="generate-button">确认生成</button></div>
     </form>
   </dialog>

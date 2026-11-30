@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from .autodl_video import AutoDL, MAX_VIDEO_BYTES, is_mp4, links, validate_fields, workflow_id
+from .autodl_video import AutoDL, MAX_VIDEO_BYTES, OUTPUT_MIMES, links, output_extension, validate_fields, workflow_id
 from .durability import sync_directory
 from .security import Problem, digest
 from . import video_inputs
@@ -68,7 +68,7 @@ class VideoService:
             if 'slot' not in input_columns:
                 db.execute('ALTER TABLE video_inputs ADD COLUMN slot INTEGER')
             columns = {row['name'] for row in db.execute('PRAGMA table_info(video_jobs)')}
-            for name, kind in (('provider_config', 'BLOB'), ('source_hash', 'TEXT')):
+            for name, kind in (('provider_config', 'BLOB'), ('source_hash', 'TEXT'), ('outputs', 'TEXT')):
                 if name not in columns:
                     db.execute(f'ALTER TABLE video_jobs ADD COLUMN {name} {kind}')
             if start_worker:
@@ -141,10 +141,11 @@ class VideoService:
 
     @staticmethod
     def job_public(row):
+        outputs = json.loads(row['outputs']) if row['outputs'] else ['mp4'] * row['video_count']
         return {'id': row['id'], 'title': row['title'], 'workflowId': row['workflow_id'],
-                'prompt': json.loads(row['parameters']).get('prompt', ''), 'created': row['created'],
+                'prompt': json.loads(row['parameters']).get('prompt', json.loads(row['parameters']).get('prompt_text', '')), 'created': row['created'],
                 'status': row['status'], 'error': row['error'],
-                'videos': [f'{PREFIX}/jobs/{row["id"]}/{index}.mp4' for index in range(row['video_count'])]}
+                'videos': [f'{PREFIX}/jobs/{row["id"]}/{index}.{extension}' for index, extension in enumerate(outputs)]}
 
     def dispatch(self, user, method, path, query, payload, headers):
         if path.startswith(ADMIN + '/'):
@@ -194,15 +195,16 @@ class VideoService:
                     if not used:
                         db.execute('DELETE FROM video_inputs WHERE id=?', (row['id'],))
                     return 200, {'ok': True}, {}
-            match = re.fullmatch(PREFIX + r'/jobs/([a-f0-9]{32})(?:/([0-7])\.mp4)?', path)
+            match = re.fullmatch(PREFIX + r'/jobs/([a-f0-9]{32})(?:/([0-7])\.(mp4|wav|mp3|flac))?', path)
             if match and method == 'GET':
                 job = db.execute('SELECT * FROM video_jobs WHERE user_id=? AND id=?', (actor['id'], match[1])).fetchone()
                 if not job:
                     raise Problem(404, '视频任务不存在。')
                 if match[2] is None:
                     return 200, self.job_public(job), {}
-                if job['status'] == 'complete' and int(match[2]) < job['video_count']:
-                    return self.media(job['id'], int(match[2]), headers.get('range'), query.get('download') == ['1'])
+                extensions = json.loads(job['outputs']) if job['outputs'] else ['mp4'] * job['video_count']
+                if job['status'] == 'complete' and int(match[2]) < len(extensions) and match[3] == extensions[int(match[2])]:
+                    return self.media(job['id'], int(match[2]), headers.get('range'), query.get('download') == ['1'], match[3])
         raise Problem(404, '视频接口不存在或文件未保存。')
 
     def enqueue(self, db, user, payload):
@@ -278,12 +280,12 @@ class VideoService:
                         if not changed.rowcount:
                             raise Problem(409, '待替换的工作流已停用，请刷新列表。')
                         audit(db, actor['id'], 'video.workflow.disable', replacing)
-                    db.execute("""INSERT INTO video_workflows VALUES(?,?,?,1)
+                    db.execute("""INSERT INTO video_workflows(id,title,fields,enabled) VALUES(?,?,?,1)
                          ON CONFLICT(id) DO UPDATE SET title=excluded.title,fields=excluded.fields,enabled=1""",
                          (candidate['id'], candidate['title'], json.dumps(candidate['fields'], ensure_ascii=False)))
                     audit(db, actor['id'], 'video.workflow.enable', candidate['id'])
                     return 200, {**candidate, 'enabled': True}, {}
-            match = re.fullmatch(r'/workflows/([A-Za-z0-9_-]{1,96})', route)
+            match = re.fullmatch(r'/workflows/([A-Za-z0-9][A-Za-z0-9_.-]{0,95})', route)
             if match and method == 'DELETE':
                 db.execute('UPDATE video_workflows SET enabled=0 WHERE id=?', (match[1],))
                 audit(db, actor['id'], 'video.workflow.disable', match[1])
@@ -375,17 +377,18 @@ class VideoService:
             return
         if status not in ('success', 'completed', 'succeeded'):
             return
-        videos = [item['url'] for item in result.get('results', []) if is_mp4(item) and isinstance(item.get('url'), str)]
-        if not 1 <= len(videos) <= 8:
-            self.update(job['id'], 'failed', 'AutoDL 未返回可归档的 MP4，或单任务视频数超过 8 个。')
+        outputs = [(item['url'], output_extension(item)) for item in result.get('results', [])
+                   if output_extension(item) and isinstance(item.get('url'), str)]
+        if not 1 <= len(outputs) <= 8:
+            self.update(job['id'], 'failed', 'AutoDL 未返回可归档的音视频，或单任务结果数超过 8 个。')
             return
         self.update(job['id'], 'saving')
         try:
             folder = self.directory / job['id']
             folder.mkdir(mode=0o700, exist_ok=True)
             sync_directory(self.directory)
-            for index, url in enumerate(videos):
-                target = folder / f'{index}.mp4'
+            for index, (url, extension) in enumerate(outputs):
+                target = folder / f'{index}.{extension}'
                 if target.is_file():
                     sync_directory(folder)
                     continue
@@ -393,7 +396,10 @@ class VideoService:
                     raise OSError('disk full')
                 partial = target.with_suffix('.part')
                 try:
-                    self.provider.download(url, partial)
+                    if extension == 'mp4':
+                        self.provider.download(url, partial)
+                    else:
+                        self.provider.download(url, partial, extension=extension)
                     partial.replace(target)
                     sync_directory(folder)
                 finally:
@@ -401,15 +407,17 @@ class VideoService:
         except (Problem, OSError):
             self.update(job['id'], 'saving', '视频写入硬盘暂未完成，稍后会重试保存。', delay=30)
             return
-        self.update(job['id'], 'complete', count=len(videos))
+        with self.store.connect() as db:
+            db.execute('UPDATE video_jobs SET outputs=? WHERE id=?', (json.dumps([extension for _, extension in outputs]), job['id']))
+        self.update(job['id'], 'complete', count=len(outputs))
 
-    def media(self, job_id, index, range_header, download):
-        path = self.directory / job_id / f'{index}.mp4'
+    def media(self, job_id, index, range_header, download, extension='mp4'):
+        path = self.directory / job_id / f'{index}.{extension}'
         if not path.is_file():
             raise Problem(404, '硬盘上的视频文件不存在。')
         size = path.stat().st_size
-        extra = {'Content-Type': 'video/mp4', 'Accept-Ranges': 'bytes',
-                 'Content-Disposition': f'{"attachment" if download else "inline"}; filename="strgo-{job_id}-{index}.mp4"'}
+        extra = {'Content-Type': OUTPUT_MIMES[extension], 'Accept-Ranges': 'bytes',
+                 'Content-Disposition': f'{"attachment" if download else "inline"}; filename="strgo-{job_id}-{index}.{extension}"'}
         start, end = 0, size - 1
         if range_header:
             match = re.fullmatch(r'bytes=(\d{0,14})-(\d{0,14})', range_header)

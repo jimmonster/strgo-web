@@ -54,20 +54,29 @@ try {
     assert.equal(response.status(), 200); return response.json();
   };
   await login('owner'); await page.reload(); await page.locator('#create:not([hidden])').waitFor();
-  assert.equal(await page.locator('#image-slots .media-slot').count(), 9);
-  assert.equal(await page.locator('#audio-slots .media-slot').count(), 3);
   const workflow = page.locator('#workflow');
   const duration = page.locator('#duration-choice select');
   const resolution = page.locator('#resolution-choice select');
   await workflow.selectOption('one');
+  assert.equal(await page.locator('#image-slots .media-slot').count(), 0);
   assert.equal(await duration.locator('option[value="15"]').count(), 1);
   assert.equal(await resolution.locator('option').count(), 3);
   await workflow.selectOption('multi');
+  assert.equal(await page.locator('#image-slots .media-slot').count(), 9);
+  assert.equal(await page.locator('#audio-slots .media-slot').count(), 3);
   assert.equal(await duration.locator('option[value="15"]').count(), 0);
   assert.equal(await duration.locator('option[value="3"]').count(), 1);
   assert.equal(await resolution.locator('option[value="2"]').textContent(), '720p方');
   await page.click('#open-settings'); await page.locator('#enabled strong').first().waitFor();
-  assert.equal(await page.locator('#workflow-url, #sync, #replace').count(), 0);
+  assert.equal(await page.locator('#workflow-url, #load-catalog').count(), 2);
+  await page.click('#load-catalog');
+  await page.locator('#catalog-list article').first().waitFor();
+  assert.equal(await page.locator('#catalog-list article').count(), 28);
+  await page.fill('#catalog-search', 'int8');
+  const official = page.locator('#catalog-list article');
+  assert.equal(await official.count(), 1);
+  await official.locator('button').click();
+  await page.locator('#enabled strong').filter({ hasText: 'H3极速生视频' }).waitFor();
   assert.equal(await page.locator('#members').isVisible(), false);
   assert.deepEqual(memberQueries, []);
   await page.fill('#api-key', 'private-browser-fixture-key');
@@ -112,6 +121,7 @@ try {
   await page.locator('#image-slots .slot-button').first().click(); await page.locator('#preview-title').filter({ hasText: 'replaced.png' }).waitFor();
   await page.locator('[data-close=preview]').click();
   await page.getByRole('button', { name: '删除参考图 9', exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#image-slots .has-file').length === 8);
   assert.equal(await page.locator('#image-slots .has-file').count(), 8);
   await page.locator('#image-slots input[type=file]').nth(8).setInputFiles(imageFile('restored.png'));
   await page.waitForFunction(() => document.querySelectorAll('.media-slot.uploading').length === 0);
@@ -119,6 +129,7 @@ try {
   await page.waitForFunction(() => document.querySelector('#preview audio')?.readyState >= 2);
   assert.equal(await page.locator('#preview audio').evaluate(audio => Math.round(audio.duration)), 1);
   await page.getByRole('button', { name: '删除素材', exact: true }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#audio-slots .has-file').length === 2);
   assert.equal(await page.locator('#audio-slots .has-file').count(), 2);
   await page.locator('#audio-slots input[type=file]').first().setInputFiles(audioFile('new-audio.wav'));
   await page.waitForFunction(() => document.querySelectorAll('.media-slot.uploading').length === 0);
@@ -136,7 +147,8 @@ try {
   assert.equal(submissions[0].fields.duration, 6);
   assert.equal(submissions[0].fields.resolution, '768p横');
   assert.equal(submissions[0].fields.seed, 123456);
-  const url = await page.locator('.video-open video').getAttribute('src');
+  assert.equal(await page.locator('#jobs video,#jobs audio').count(), 0);
+  const url = await page.locator('.video-open').getAttribute('data-path');
   await page.locator('.video-open').click();
   await page.waitForFunction(() => document.querySelector('#preview video')?.readyState >= 2);
   await page.locator('#preview video').evaluate(video => { video.currentTime = 0; return video.play(); });
@@ -146,15 +158,15 @@ try {
   assert.equal(await page.locator('#preview video').count(), 0);
   const response = await context.request.get(preview.origin + url, { headers: { Range: 'bytes=4-7' } });
   assert.equal(response.status(), 206); assert.equal((await response.body()).toString(), 'ftyp');
-  for (const width of [1440, 390, 320]) {
+  for (const width of [1440, 390, 375, 320]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'video overflows at ' + width);
     const choices = await Promise.all([workflow, duration, resolution].map(choice => choice.boundingBox()));
-    assert.ok(choices.every((choice, index) => choice.y === choices[0].y && (!index || choice.x >= choices[index - 1].x + choices[index - 1].width)),
-      'generation dropdowns are not aligned at ' + width);
+    assert.ok(choices.every(choice => choice.width >= 44 && choice.height >= 44), 'controls too small at ' + width);
+    if (width <= 600) assert.ok(choices[1].y > choices[0].y && choices[2].y > choices[1].y, 'mobile controls should stack');
     const image = await page.locator('#image-slots .slot-button').first().boundingBox();
     const audio = await page.locator('#audio-slots .slot-button').first().boundingBox();
-    assert.ok(Math.abs(image.y - audio.y) < 1, 'audio and image rows are not aligned at ' + width);
+    assert.ok(audio.y > image.y, 'reference groups should stack at ' + width);
     const generate = await page.locator('#generate-button').boundingBox(), list = await page.locator('#archive').boundingBox();
     assert.ok(list.y > generate.y + generate.height);
     await page.screenshot({ path: root + 'artifacts/video/list-' + width + '.png', fullPage: true });

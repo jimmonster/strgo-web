@@ -172,3 +172,9 @@ GitHub API 同时确认 main 的 `protected=false`，适用规则为空；当前
 本地预览代理的尝试性修复未通过完整回归，已全部撤回；`scripts/preview.mjs` 与 `tests/preview-api.test.mjs` 保持基准版本。本轮未改 Python API 或生成任务行为。原始日志、GitHub 快照和浏览器截图位于忽略的 `artifacts/review/`、`artifacts/admin/`、`artifacts/ai-browser/` 和 `artifacts/panorama/`。
 
 本次修复按用户要求直接推送远端 main；结果需以新提交对应的 Linux Actions 复核为准，不能沿用旧提交的 CI 结论。AI 的 Windows HTTP 读取问题仍待独立定位。本机未执行 Linux 全套、Rust、真实 GPU/收费模型、Docker/SSH 或生产发布。
+
+## 2026-11-30：AutoDL 视频功能重构
+
+基准 `7582299`。按 [需求与验收](VIDEO-REFACTOR-20261130.md) 完成官方工作流目录、动态媒体表单、手机布局和音视频结果归档。真实读取 28 份 AutoDL 工作流详情，修复 `prompt` 类型、枚举标签、目录分页及含点 ID 导致的接入失败；补充动作迁移视频输入和 IndexTTS2 音频输出。坏 PNG 的校验异常现返回 400，素材删除失败和账号变化不会丢失或恢复错误的页面素材。
+
+本轮 Linux / Node 24 / Python 3.12 下生产构建通过，根 Node 199 项、根 Python 295 项全部通过。浏览器使用隔离 HTTP 服务和模拟上游，实际走通 H3 生成和播放、动作迁移、配音生成和试听、缓存恢复、目录搜索，以及 320/375/390/1440 px 布局。生成记录不预载输出媒体；视频上传上限 32 MiB，仅对应 Nginx 路径提高到 45 MiB JSON。真实收费生成、生产令牌和 ECS 发布未执行；GitHub 推送与生产上线分别核验。
