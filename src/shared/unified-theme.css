@@ -91,6 +91,11 @@ html[data-strgo-product="classic"][data-strgo-theme="light"] :is(.floating-navba
 html[data-strgo-product="classic"][data-strgo-theme="light"] :is(.section-intro>p,.route-description,.update-card>p,.story-section>p:not(.mono),.content-footer>.mono) {color:var(--strgo-muted)}
 @media(max-width:760px) {
   html[data-strgo-ui="tool"] :is(button,select) {min-height:44px}
+  /* Leave room for the shared theme and language controls on narrow screens. */
+  html[data-strgo-product="forum"] .topbar-inner {padding-inline:12px;gap:6px}
+  html[data-strgo-product="forum"] .brand-divider {display:none}
+  html[data-strgo-product="forum"] .product {display:block;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  html[data-strgo-product="forum"] .account-button {flex-shrink:0}
   html[data-strgo-product="polyverse"] :is(.site-header,.scene-titlebar,.scene-toolbar) {border-radius:0}
 }
 @media(prefers-reduced-motion:reduce) {
