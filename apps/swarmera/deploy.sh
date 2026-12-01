@@ -144,12 +144,9 @@ STAGE='发布主站可点击入口'
 printf '\n正在发布 STRGO 首页的 SWARMERA 入口。\n'
 bash "$HOMEPAGE_DIR/deploy.sh"
 swarmera_request --fail "https://$DOMAIN/" -o "$BACKUP/home-with-swarmera.html"
-python3 - "$BACKUP/home-with-swarmera.html" <<'PYVERIFY'
-from pathlib import Path
-import sys
-html=Path(sys.argv[1]).read_text()
-assert 'portal-swarmera' in html and 'href="/swarmera/"' in html
-PYVERIFY
+swarmera_request --fail "https://$DOMAIN/hub/registry.js" -o "$BACKUP/hub-registry.js"
+swarmera_request --fail "https://$DOMAIN/shared/registry.json" -o "$BACKUP/shared-registry.json"
+python3 "$PROJECT_DIR/scripts/verify-homepage.py" "$BACKUP/home-with-swarmera.html" "$BACKUP/hub-registry.js" "$BACKUP/shared-registry.json"
 STAGE='应用与主站入口均已验证'
 receipt 'deployed-app-and-homepage-local-verified'
 printf '\n首页空间入口与移动导航已接通：https://strgo.com/swarmera/\n'

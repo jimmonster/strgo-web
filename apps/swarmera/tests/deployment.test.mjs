@@ -41,3 +41,20 @@ test('STRGO hub and classic navigation expose SWARMERA, deploy preserves route',
  assert.equal(document.querySelector('.mobile-menu .nav-swarmera')?.getAttribute('href'),'/swarmera/');
  assert.ok(deploy.includes("include /etc/nginx/snippets/swarmera.conf;"));
 });
+
+test('deployment homepage verification accepts both real variants and rejects stale navigation',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'swarmera-home-verify-'));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ const root=fileURLToPath(new URL('../../../',import.meta.url));
+ const verifier=join(root,'apps/swarmera/scripts/verify-homepage.py');
+ const hub=join(root,'dist/index.html'), classic=join(root,'dist/classic/index.html');
+ const registry=join(root,'dist/hub/registry.js'), shared=join(root,'dist/shared/registry.json');
+ await execute('python3',[verifier,hub,registry,shared]);
+ await execute('python3',[verifier,classic,registry,shared]);
+ const bad=JSON.parse(await readFile(shared,'utf8'));
+ bad.entries.find(entry=>entry.id==='S07').route='/wrong/';
+ const stale=join(directory,'stale.json');await writeFile(stale,JSON.stringify(bad));
+ await assert.rejects(execute('python3',[verifier,hub,registry,stale]),/首页入口校验失败/);
+ const missing=join(directory,'missing.html');await writeFile(missing,'<!doctype html><title>Incomplete</title>');
+ await assert.rejects(execute('python3',[verifier,missing,registry,shared]),/首页入口校验失败/);
+});
