@@ -76,13 +76,23 @@ def build_hub(root, output, config, context, replace):
         tool = route.startswith(('ai/', 'admin/', 'forum/', 'image-playground/', 'local-studio/', 'video/'))
         experience = route.startswith(('home/', 'dance/', 'dreams/', 'nexus/', 'archive/', '360/', 'floating-island/'))
         surface = 'tool' if tool else 'experience' if experience else 'hub' if route.startswith('hub/') or variant == 'hub' and route == 'index.html' else 'classic'
+        product = route.split('/')[0] if '/' in route else ('hub' if surface == 'hub' else 'classic')
+        product = {'360': 'panorama', 'image-playground': 'image', 'local-studio': 'workflow', 'projects': 'classic', 'updates': 'classic'}.get(product, product)
+        if route.startswith('admin/ai/'):
+            product = 'ai'
         if re.search(r'\bdata-strgo-ui="[^"]*"', source):
             source = re.sub(r'\bdata-strgo-ui="[^"]*"', 'data-strgo-ui="' + surface + '"', source, count=1)
         else:
             source = source.replace('<html ', '<html data-strgo-ui="' + surface + '" ', 1)
+        if not re.search(r'\bdata-strgo-product=', source):
+            source = source.replace('<html ', '<html data-strgo-product="' + product + '" ', 1)
+        if not re.search(r'(?:/shared/|/_strgo/)theme\.js', source):
+            theme_script = '<script src="/shared/theme.js?v=' + context['asset_version'] + '"></script>'
+            source = re.sub(r'(<head\b[^>]*>)', lambda match: match[1] + theme_script, source, count=1, flags=re.I)
         styles = '' if re.search(r'(?:/shared/|/_strgo/)design-system\.css', source) else '<link rel="stylesheet" href="/shared/design-system.css?v=' + context['asset_version'] + '">'
         if not re.search(r'(?:/hub/|/_strgo/)tokens\.css', source):
             styles = '<link rel="stylesheet" href="/hub/tokens.css?v=' + context['asset_version'] + '">' + styles
+        styles += '<link rel="stylesheet" href="/shared/unified-theme.css?v=' + context['asset_version'] + '">'
         source = source.replace('</head>', styles + '\n</head>')
         if experience and '<strgo-navigation' not in source and 'experience-navigation.js' not in source:
             source = source.replace('</body>', '<script type="module" src="/shared/experience-navigation.js"></script>\n</body>')
@@ -107,6 +117,6 @@ def build_hub(root, output, config, context, replace):
                 if entry['route'].startswith('/'):
                     entry['route'] = context['origin'] + entry['route']
             (shared / 'registry.json').write_text(json.dumps(workflow_registry, ensure_ascii=False), encoding='utf-8')
-            source = source.replace('/hub/tokens.css', './_strgo/tokens.css').replace('/shared/design-system.css', './_strgo/design-system.css')
+            source = source.replace('/hub/tokens.css', './_strgo/tokens.css').replace('/shared/', './_strgo/')
             source = source.replace('</body>', '<strgo-navigation class="strgo-space-navigation" data-session="none"></strgo-navigation><script type="module" src="./_strgo/site-navigation.js"></script>\n</body>')
         page.write_text(source, encoding='utf-8')

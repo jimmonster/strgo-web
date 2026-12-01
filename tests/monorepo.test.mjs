@@ -95,6 +95,10 @@ test('terminal theme check accepts LF and CRLF without writes and still rejects 
  const {root,put}=await fixture(t),script=join(root,'scripts/sync-terminal-theme.mjs');
  await put('scripts/sync-terminal-theme.mjs',await readFile(new URL('../scripts/sync-terminal-theme.mjs',import.meta.url)));
  await put('content/app-registry.json',JSON.stringify({tokens:{bg:'#070b10',radius:14}}));
+ await put('src/shared/theme.js','// shared theme\n');
+ await put('src/shared/terminal-theme.css','/* shared terminal theme */\n');
+ await put('apps/terminal/web/theme.js','// shared theme\n');
+ await put('apps/terminal/web/theme.css','/* shared terminal theme */\n');
  const css='/* strgo-tokens:start */\n:root{--strgo-bg:#070b10;--strgo-radius:14px}\n/* strgo-tokens:end */\nbody{margin:0}\n';
  for(const newline of ['\n','\r\n']){
   const source=css.replaceAll('\n',newline);
@@ -109,4 +113,8 @@ test('terminal theme check accepts LF and CRLF without writes and still rejects 
  await execute(process.execPath,[script],{cwd:root});
  await execute(process.execPath,[script,'--check'],{cwd:root});
  assert.equal(await readFile(join(root,'apps/terminal/web/style.css'),'utf8'),css);
+ await put('apps/terminal/web/theme.js','// stale\n');
+ await assert.rejects(execute(process.execPath,[script,'--check'],{cwd:root}),/Terminal theme is stale/);
+ await execute(process.execPath,[script],{cwd:root});
+ assert.equal(await readFile(join(root,'apps/terminal/web/theme.js'),'utf8'),'// shared theme\n');
 });

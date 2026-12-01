@@ -9,10 +9,13 @@ class SiteNavigation extends HTMLElement {
   connectedCallback() {
     if (!this.shadowRoot) {
       const root = this.attachShadow({ mode: 'open' });
-      root.innerHTML = `<link rel="stylesheet" href="${new URL('site-navigation.css', assets)}"><button class="trigger" aria-label="切换 STRGO 功能" aria-haspopup="dialog" aria-expanded="false">${icon('mark')}<span class="label">全部功能</span></button><label class="locale"><span class="sr-only">Language / 语言</span><select aria-label="Language / 语言"><option value="zh-CN">简体</option><option value="zh-TW">繁體</option><option value="en">EN</option><option value="ja">日本語</option><option value="ko">한국어</option></select></label>
+      root.innerHTML = `<link rel="stylesheet" href="${new URL('site-navigation.css', assets)}"><button class="trigger" aria-label="切换 STRGO 功能" aria-haspopup="dialog" aria-expanded="false">${icon('mark')}<span class="label">全部功能</span></button><button class="theme-trigger" type="button" aria-label="切换为亮色模式">${icon('sun', 'theme-sun')}${icon('moon', 'theme-moon')}</button><label class="locale"><span class="sr-only">Language / 语言</span><select aria-label="Language / 语言"><option value="zh-CN">简体</option><option value="zh-TW">繁體</option><option value="en">EN</option><option value="ja">日本語</option><option value="ko">한국어</option></select></label>
       <dialog aria-label="STRGO 功能切换"><div class="head"><h2>下一站，去哪里？</h2><button class="close" aria-label="关闭功能切换">${icon('close')}</button></div><label class="search">${icon('search')}<input type="search" aria-label="搜索功能与空间" placeholder="搜索功能、空间或路径"></label><div class="results" role="status" aria-live="polite"></div><div class="footer"><a href="/hub/">统一主页</a><a href="/classic/">经典主页</a></div><p class="hint">Ctrl / ⌘ K 打开 · ↑ ↓ 选择 · Enter 进入 · Esc 关闭</p><p class="feedback" role="status"></p></dialog>`;
       this.dialog = root.querySelector('dialog'); this.input = root.querySelector('input'); this.results = root.querySelector('.results');
       this.trigger = root.querySelector('.trigger'); this.feedback = root.querySelector('.feedback');
+      this.themeButton = root.querySelector('.theme-trigger');
+      this.themeButton.onclick = () => window.STRGO_THEME?.toggle();
+      this.themeHandler = () => this.updateTheme();
       this.localeSelect = root.querySelector('.locale select');
       this.localeSelect.value = getLocale();
       this.localeSelect.addEventListener('change', () => setLocale(this.localeSelect.value));
@@ -48,9 +51,16 @@ class SiteNavigation extends HTMLElement {
       this.hideHandler = () => { this.controller?.abort(); this.entries = []; this.role = 'guest'; this.results.replaceChildren(); this.dialog.close(); };
       this.visibilityHandler = () => { if (document.hidden && this.dialog.open) this.hideHandler(); };
     }
-    document.addEventListener('keydown', this.keyHandler); window.addEventListener('strgo:localechange', this.localeHandler); window.addEventListener('pagehide', this.hideHandler); document.addEventListener('visibilitychange', this.visibilityHandler);
+    document.addEventListener('keydown', this.keyHandler); window.addEventListener('strgo:localechange', this.localeHandler); window.addEventListener('strgo:themechange', this.themeHandler); window.addEventListener('pagehide', this.hideHandler); document.addEventListener('visibilitychange', this.visibilityHandler);
   }
-  disconnectedCallback() { this.controller?.abort(); document.removeEventListener('keydown', this.keyHandler); window.removeEventListener('strgo:localechange', this.localeHandler); window.removeEventListener('pagehide', this.hideHandler); document.removeEventListener('visibilitychange', this.visibilityHandler); }
+  disconnectedCallback() { this.controller?.abort(); document.removeEventListener('keydown', this.keyHandler); window.removeEventListener('strgo:localechange', this.localeHandler); window.removeEventListener('strgo:themechange', this.themeHandler); window.removeEventListener('pagehide', this.hideHandler); document.removeEventListener('visibilitychange', this.visibilityHandler); }
+  updateTheme() {
+    const light = document.documentElement.dataset.strgoTheme === 'light';
+    const label = t(light ? '切换为暗色模式' : '切换为亮色模式');
+    this.themeButton.setAttribute('aria-label', label); this.themeButton.setAttribute('title', label);
+    this.themeButton.setAttribute('aria-pressed', String(light));
+    this.themeButton.classList.toggle('light', light);
+  }
   updateLabels() {
     const root = this.shadowRoot;
     this.localeSelect.value = getLocale();
@@ -62,6 +72,7 @@ class SiteNavigation extends HTMLElement {
     root.querySelector('.footer a').textContent = t('统一主页');
     root.querySelector('.footer a:last-child').textContent = t('经典主页');
     root.querySelector('.hint').textContent = t('Ctrl / ⌘ K 打开 · ↑ ↓ 选择 · Enter 进入 · Esc 关闭');
+    this.updateTheme();
   }
   save() {
     try { writePreferences(localStorage, this.userId, this.preferences, this.entries); }

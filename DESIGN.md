@@ -4,11 +4,12 @@
 
 ## 视觉权威与源码
 
-- 唯一颜色、间距和圆角来源：`content/app-registry.json` 的 `tokens`。主构建生成 `/hub/tokens.css`，独立应用把同一套资源打包至自己的 `_strgo/`。
+- 深色颜色、间距和圆角来源：`content/app-registry.json` 的 `tokens`。主构建生成 `/hub/tokens.css`，独立应用把同一套资源打包至自己的 `_strgo/`。浅色变量及各页面适配维护在 `src/shared/unified-theme.css`。
 - 共享字族、浏览器表面、焦点和控件规则：`src/shared/design-system.css`。Latin 使用本地 Space Grotesk 可变字体，中文使用设备的苹方或微软雅黑；终端保持自身文字排版和等宽终端字体。
 - 图标：`src/shared/icons.js`，24 × 24、1.65 px 描边的 SVG；装饰性的三维世界保留原有资产。
 - 共享搜索、收藏、最近访问与安全 API：`src/shared/catalog.js`。`src/hub/core.js` 保留兼容导出。
-- 终端由独立 Rust 服务提供，`scripts/sync-terminal-theme.mjs` 将同一套 token 嵌入现有两份 CSS；`--check` 检查漂移，不引入跨站脚本或全局快捷键。
+- `src/shared/theme.js` 提前应用浏览器主题偏好并通知切换器；首次访问跟随系统，手动选择后在同源页面间沿用。Workflow 是独立域名，浏览器主题偏好独立保存。
+- 终端由独立 Rust 服务提供，`scripts/sync-terminal-theme.mjs` 将 token、共享主题脚本及终端适配样式同步到终端资源；`--check` 检查漂移，不引入跨站脚本或全局快捷键。
 
 ## 颜色与结构
 

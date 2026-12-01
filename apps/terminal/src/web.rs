@@ -52,6 +52,8 @@ pub async fn run() -> Result<()> {
         .route("/terminal", get(index))
         .route("/terminal/", get(index))
         .route("/terminal/style.css", get(css))
+        .route("/terminal/theme.css", get(theme_css))
+        .route("/terminal/theme.js", get(theme_js))
         .route("/terminal/session", get(session_page))
         .route("/terminal/workspace.js", get(workspace_js))
         .route("/terminal/workspace.css", get(workspace_css))
@@ -106,6 +108,8 @@ async fn session_page() -> Response { asset(include_str!("../web/session.html"),
 async fn workspace_js() -> Response { asset(include_str!("../web/workspace.js"), "application/javascript; charset=utf-8") }
 async fn workspace_css() -> Response { asset(include_str!("../web/workspace.css"), "text/css; charset=utf-8") }
 async fn css() -> Response { asset(include_str!("../web/style.css"), "text/css; charset=utf-8") }
+async fn theme_css() -> Response { asset(include_str!("../web/theme.css"), "text/css; charset=utf-8") }
+async fn theme_js() -> Response { asset(include_str!("../web/theme.js"), "application/javascript; charset=utf-8") }
 async fn javascript() -> Response { asset(include_str!("../web/app.js"), "application/javascript; charset=utf-8") }
 async fn i18n_js() -> Response { asset(include_str!("../web/i18n.js"), "application/javascript; charset=utf-8") }
 async fn i18n_copy_js() -> Response { asset(include_str!("../web/i18n-copy.js"), "application/javascript; charset=utf-8") }

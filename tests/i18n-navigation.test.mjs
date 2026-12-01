@@ -13,6 +13,12 @@ test('shared language picker updates live navigation and persists the selected l
   Object.assign(globalThis, { window, document, location:{pathname:'/hub/'}, localStorage:storage,
     HTMLElement:window.HTMLElement, customElements:window.customElements, CustomEvent:window.CustomEvent, MutationObserver:window.MutationObserver });
   window.STRGO = registry;
+  document.documentElement.dataset.strgoTheme = 'dark';
+  window.STRGO_THEME = { toggle() {
+    const root = document.documentElement;
+    root.dataset.strgoTheme = root.dataset.strgoTheme === 'dark' ? 'light' : 'dark';
+    window.dispatchEvent(new window.CustomEvent('strgo:themechange', { detail: { theme: root.dataset.strgoTheme } }));
+  } };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async input => String(input).includes('registry.json') ? new Response(JSON.stringify(registry),{headers:{'Content-Type':'application/json'}}) : new Response(JSON.stringify({user:null}),{headers:{'Content-Type':'application/json'}});
   try {
@@ -25,6 +31,12 @@ test('shared language picker updates live navigation and persists the selected l
     picker.value='ja'; picker.dispatchEvent(new window.Event('change'));
     assert.equal(values.get('strgo:locale:v1'),'ja');
     assert.equal(root.querySelector('.label').textContent,'すべての機能');
+    const theme = root.querySelector('.theme-trigger');
+    assert.equal(theme.getAttribute('aria-label'), 'ライトモードに切り替え');
+    theme.click();
+    assert.equal(document.documentElement.dataset.strgoTheme, 'light');
+    assert.equal(theme.getAttribute('aria-label'), 'ダークモードに切り替え');
+    assert.equal(theme.getAttribute('aria-pressed'), 'true');
     assert.equal(document.querySelector('h1').textContent,'すべての機能');
     assert.equal(document.documentElement.lang,'ja');
     await navigation.open();

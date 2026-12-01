@@ -5,6 +5,7 @@ import path from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
 export async function integrateStrgo(directory, base) {
   const output = directory instanceof URL ? fileURLToPath(directory) : directory;
+  const product = path.basename(path.dirname(output));
   const shared = path.join(output, '_strgo');
   await cp(path.join(root, 'src/shared'), shared, { recursive: true });
   const registry = JSON.parse(await readFile(path.join(root, 'content/app-registry.json'), 'utf8'));
@@ -25,8 +26,9 @@ export async function integrateStrgo(directory, base) {
       if (entry.isDirectory()) await visit(file);
       else if (entry.name.endsWith('.html')) {
         let html = await readFile(file, 'utf8');
-        html = html.replace('<html ', '<html data-strgo-ui="experience" ');
-        html = html.replace('</head>', `<link rel="stylesheet" href="${base}_strgo/tokens.css"><link rel="stylesheet" href="${base}_strgo/design-system.css"></head>`);
+        html = html.replace('<html ', `<html data-strgo-ui="experience" data-strgo-product="${product}" `);
+        html = html.replace(/(<head\b[^>]*>)/i, `$1<script src="${base}_strgo/theme.js"></script>`);
+        html = html.replace('</head>', `<link rel="stylesheet" href="${base}_strgo/tokens.css"><link rel="stylesheet" href="${base}_strgo/design-system.css"><link rel="stylesheet" href="${base}_strgo/unified-theme.css"></head>`);
         html = html.replace('</body>', `<script type="module" src="${base}_strgo/experience-navigation.js"></script></body>`);
         await writeFile(file, html);
       }

@@ -53,10 +53,22 @@ class HubBuildTests(unittest.TestCase):
                 self.assertNotIn('https://strgo.com' + route, urls)
             workflow = (output / 'local-studio/index.html').read_text()
             self.assertIn('./_strgo/design-system.css', workflow)
+            self.assertIn('./_strgo/theme.js', workflow)
+            self.assertIn('./_strgo/unified-theme.css', workflow)
             self.assertIn('data-session="none"', workflow)
             workflow_catalog = json.loads((output / 'local-studio/_strgo/registry.json').read_text())
             self.assertTrue(all(e['route'].startswith('https://') for e in workflow_catalog['entries']))
             self.assertTrue((output / 'dreams/_strgo/fonts/space-grotesk-latin.woff2').is_file())
+            # All public HTML pages share the theme; the isolated renderer must
+            # stay free of injected navigation and extra requests.
+            for page in output.rglob('*.html'):
+                markup = page.read_text(encoding='utf-8')
+                if page.relative_to(output).as_posix() == '360/fixed-render.html':
+                    self.assertNotIn('unified-theme.css', markup)
+                    continue
+                self.assertIn('data-strgo-product=', markup, str(page))
+                self.assertIn('theme.js', markup, str(page))
+                self.assertIn('unified-theme.css', markup, str(page))
             self.assertEqual(json.loads((output / 'build-manifest.json').read_text())['homeVariant'], 'hub')
             build.build(output=output, home_variant='classic')
             self.assertIn('floating-navbar', (output / 'index.html').read_text())

@@ -1,5 +1,7 @@
 // Traditional Chinese terminal interface copy.
 export const traditional = {
+  "切换为亮色模式":"切換為淺色模式",
+  "切换为暗色模式":"切換為深色模式",
   "终端": "終端",
   "我的终端": "我的終端",
   "终端会话": "終端會話",

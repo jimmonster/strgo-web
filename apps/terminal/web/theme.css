@@ -1,0 +1,15 @@
+/* Terminal chrome follows the portal preference; the terminal canvas retains contrast. */
+html[data-strgo-theme="light"] {color-scheme:light;--strgo-bg:#f5f8f7;--strgo-surface:#fff;--strgo-surface-raised:#edf4f1;--strgo-border:#d5e1dc;--strgo-text:#172c25;--strgo-muted:#526b61;--strgo-accent:#147957;--strgo-accent-ink:#fff;--strgo-accent-soft:#e2f2ea;--strgo-input:#fff;--strgo-warning:#80590d;--strgo-danger:#a82d2d;--strgo-danger-soft:#fae5e4}
+html[data-strgo-theme="dark"] {color-scheme:dark}
+.terminal-theme {display:inline-grid;place-items:center;flex:0 0 40px;width:40px;height:40px;padding:8px;border:1px solid var(--strgo-border);border-radius:10px;background:var(--strgo-surface);color:var(--strgo-text);cursor:pointer}
+.terminal-theme svg {width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.terminal-theme .theme-moon,html[data-strgo-theme="light"] .terminal-theme .theme-sun {display:none}
+html[data-strgo-theme="light"] .terminal-theme .theme-moon {display:block}
+.terminal-theme:focus-visible {outline:2px solid var(--strgo-accent);outline-offset:3px}
+.sidebar-heading {gap:4px;padding-inline:12px}
+.sidebar-heading .terminal-language select {max-width:64px}
+html[data-strgo-theme="light"] :is(.rail,.terminal-language select,.conversation-sidebar,.conversation-heading,.session-menu,.topbar,.sidebar,.card,.terminal-panel,.keybar,.mobile-input-bar,dialog) {background:var(--strgo-surface);border-color:var(--strgo-border);color:var(--strgo-text)}
+html[data-strgo-theme="light"] :is(input,textarea,select) {background:var(--strgo-input);border-color:var(--strgo-border);color:var(--strgo-text)}
+html[data-strgo-theme="light"] :is(.conversation-item[aria-current="true"],.input-modes button[aria-pressed="true"],.session-indicator,.rail-active) {background:var(--strgo-accent-soft);color:var(--strgo-accent)}
+html[data-strgo-theme="light"] :is(.small-button,.text-button,.keybar button,.session-menu button) {background:var(--strgo-surface-raised);border-color:var(--strgo-border);color:var(--strgo-text)}
+html[data-strgo-theme="light"] :is(.help-text,.auth-description,.workspace-footer,.conversation-title>span,.list-empty) {color:var(--strgo-muted)}

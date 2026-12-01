@@ -594,3 +594,18 @@ dialog textarea {
   margin-top: 8px;
   margin-bottom: 0;
 }
+
+/* The assistant lives in a shadow root, so it consumes the shared theme tokens here. */
+:host {color:var(--strgo-text);color-scheme:inherit;font-family:var(--strgo-font)}
+.assistant,dialog {background:var(--strgo-surface);border-color:var(--strgo-border);color:var(--strgo-text)}
+button,.model,.composer-area form,.draft-card,.message-content,dialog textarea,.diff pre {background:var(--strgo-surface-raised);border-color:var(--strgo-border);color:var(--strgo-text)}
+button:hover {background:var(--strgo-accent-soft)}
+button:focus-visible,textarea:focus-visible,select:focus-visible {outline-color:var(--strgo-accent)}
+header .brand-symbol,.message-actions button:last-child,.ai>.avatar {color:var(--strgo-accent)}
+.avatar,.ai>.avatar,.user>.avatar,.user .message-content,.welcome-orbit {background:var(--strgo-accent-soft);border-color:var(--strgo-border);color:var(--strgo-text)}
+:is(.context,.message-name,.message-actions button,.composer-tools>span,.quota,.draft-title span,.safe-tip,.welcome,.welcome>span,.privacy-choice,dialog p,.diff pre:first-child) {color:var(--strgo-muted)}
+.welcome h3,.diff pre:last-child {color:var(--strgo-text)}
+.send,.primary {background:var(--strgo-accent);border-color:var(--strgo-accent);color:var(--strgo-accent-ink)}
+.send:hover,.primary:hover {background:var(--strgo-accent);filter:brightness(.94)}
+.notice,.partial {color:var(--strgo-warning)}
+.privacy-choice input {accent-color:var(--strgo-accent)}

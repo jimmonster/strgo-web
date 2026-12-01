@@ -4,5 +4,9 @@ dialog{color:var(--strgo-text,#f1f7f7);background:var(--strgo-surface,#0e151c);b
 
 .locale{display:inline-flex;margin-left:6px;align-items:center}.locale select{font:inherit;color:var(--strgo-text,#f1f7f7);background:var(--strgo-surface,#0e151c);border:1px solid var(--strgo-border,#27333b);border-radius:10px;min-height:44px;max-width:76px;padding:0 6px;cursor:pointer}.locale select:focus-visible{outline:2px solid var(--strgo-accent,#79f8cb);outline-offset:3px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 :host(.hub-navigation) .trigger{display:none}:host(.hub-navigation) .locale{margin-left:0}
+:host(.hub-navigation) .theme-trigger{display:none}
+.theme-trigger{display:grid;place-items:center;width:44px;min-width:44px;padding:8px;margin-left:6px}
+.theme-trigger .theme-moon,.theme-trigger.light .theme-sun{display:none}
+.theme-trigger.light .theme-moon{display:block}
 
 @media(max-width:767px){:host(.classic-navigation) .trigger{display:none}:host(.classic-navigation) .locale{margin-left:0}}
