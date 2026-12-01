@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#e0eee5">
+  <title>浮岛四季 · STRGO 网页实验</title>
+  <meta name="description" content="探索四季浮岛、岛民共建、采集垂钓与云海航行的三维网页实验。">
+  <link rel="canonical" href="{{origin}}/floating-island/">
+  <link rel="stylesheet" href="./styles.css?v={{asset_version}}">
+  
+  
+</head>
+<body>
+  <main class="experience" aria-label="浮岛四季">
+    <div class="sky" aria-hidden="true">
+      <div class="sky-layer visible" data-season="0"></div>
+      <div class="sky-layer" data-season="1"></div>
+      <div class="sky-layer" data-season="2"></div>
+      <div class="sky-layer" data-season="3"></div>
+      <div class="weather-sky"></div>
+      <div class="twilight-sky"></div>
+      <div class="night-sky"></div>
+    </div>
+    <canvas id="scene" tabindex="0" aria-label="可旋转的三维浮岛" aria-describedby="scene-keys"></canvas>
+    <span class="sr-only" id="scene-keys">用 WASD 或方向键行走，按 F 垂钓，按 E 采集，按 T 找最近的岛民交谈，按 V 打开共建，按 J 打开岛志，按 B 打开背包。按加号或减号缩放，按 Home 恢复视角。</span>
+    <header class="topbar">
+      <a class="brand" href="/hub/#spaces" aria-label="浮岛四季 · 返回网页实验" title="返回网页实验"><i class="brand-mark" aria-hidden="true"></i>浮岛四季</a>
+      <div class="top-actions">
+        <button class="reset village-toggle" type="button" aria-expanded="false" aria-controls="village" aria-keyshortcuts="V"><i class="v-roof" aria-hidden="true"></i>共建</button>
+        <button class="reset journal-toggle" type="button" aria-expanded="false" aria-controls="journal" aria-keyshortcuts="J"><i class="journal-icon" aria-hidden="true"></i>岛志</button>
+        <button class="reset bag-toggle" type="button" aria-expanded="false" aria-controls="bag">背包<span class="count" aria-label="物资数量">0</span></button>
+        <button class="reset camera-reset" type="button" aria-label="复位视角" title="复位视角"><span class="reset-icon" aria-hidden="true">↶</span><span class="camera-label">复位视角</span></button>
+      </div>
+    </header>
+    <div class="pond-hud"><div><strong>观赏鱼池</strong><span class="pond-list"></span></div><button type="button" class="sail-secondary pond-return">返回全岛</button></div>
+    <section class="intro">
+      <div class="island-meta">
+        <span class="day-label">第 1 日</span><span class="meta-dot" aria-hidden="true">·</span>
+        <time class="time-label">08:00</time><span class="meta-dot" aria-hidden="true">·</span><span class="weather-label">晴</span><span class="district-label" hidden></span>
+      </div>
+      <div class="season-copy" aria-live="polite" aria-atomic="true">
+        <div class="intro-copy">
+          <h1>春日</h1>
+          <p>风一吹，樱花便落在池塘里。</p>
+        </div>
+      </div>
+      <div class="activity-actions">
+        <button class="game-action" type="button" aria-keyshortcuts="F"><i class="hook" aria-hidden="true"></i><span>去垂钓</span></button>
+        <button class="gather-action" type="button" aria-keyshortcuts="E"><span class="gather-star" aria-hidden="true">✦</span>去采集</button>
+        <button class="chart-toggle" type="button" aria-controls="voyage" aria-keyshortcuts="M"><i class="compass-icon" aria-hidden="true"></i><span>航图</span></button>
+      </div>
+      <div class="placement-tools" hidden><button class="panel-button rotate-prop" type="button" aria-keyshortcuts="R">旋转 45°</button>
+        <button class="panel-button find-site" type="button">找块空地</button><button class="panel-button primary confirm-site" type="button" hidden>确认摆放</button></div>
+      <p class="game-status" role="status"></p>
+      <button class="delivery-note" type="button" aria-controls="village" hidden>
+        <span class="delivery-title"></span><span class="delivery-tally"></span>
+        <span class="delivery-needs"></span>
+      </button>
+    </section>
+    <button type="button" class="resident-pin" aria-keyshortcuts="T" hidden>交谈</button>
+    <aside class="village-book" id="village" aria-labelledby="v-title" hidden>
+      <header class="v-book-head"><div><span class="v-book-total">营造 0/9</span><h2 id="v-title">岛民共建</h2></div><button class="v-close" type="button" aria-label="关闭共建手册">×</button></header>
+      <nav class="v-tabs" aria-label="共建栏目"><button type="button" data-vtab="people" aria-pressed="true">岛民名册</button><button type="button" data-vtab="build" aria-pressed="false">营造图纸</button></nav>
+      <p class="v-notice" role="status" hidden></p><div class="v-book-body"></div>
+    </aside>
+    <aside class="bag" id="bag" aria-labelledby="bag-title" hidden>
+      <div class="bag-heading"><h2 id="bag-title">背包</h2><button class="bag-close" type="button" aria-label="关闭背包">×</button></div>
+      <p class="bag-note">选一件物资，再点岛上的空地摆放。</p>
+      <div class="supplies"></div>
+      <div class="bag-items" aria-label="其他物资"></div>
+      <div class="bag-actions"><button class="undo" type="button">撤回上次摆放</button><button class="reclaim" type="button">收回指定装饰</button></div>
+    </aside>
+    <aside class="journal" id="journal" aria-labelledby="journal-title" hidden>
+      <header class="journal-heading"><h2 id="journal-title">岛志</h2><span class="wallet">18 贝币</span><button class="bag-close journal-close" type="button" aria-label="关闭岛志">×</button></header>
+      <nav class="journal-tabs" aria-label="岛志栏目">
+        <button type="button" data-tab="board" aria-pressed="true">岛务</button>
+        <button type="button" data-tab="garden" aria-pressed="false">菜园</button>
+        <button type="button" data-tab="workshop" aria-pressed="false">工坊</button>
+        <button type="button" data-tab="shop" aria-pressed="false">小铺</button>
+        <button type="button" data-tab="collection" aria-pressed="false">图鉴</button>
+        <button type="button" data-tab="tools" aria-pressed="false">工具</button>
+      </nav>
+      <div class="journal-content"></div>
+      <input class="save-file" type="file" accept=".json,application/json" hidden>
+    </aside>
+    <div class="hint" aria-hidden="true">
+      <div class="hint-line mouse-help"><kbd>WASD</kbd> 或点击地面移动</div>
+      <div class="hint-line mouse-help"><i class="mouse"></i>拖动旋转 · 滚轮缩放</div>
+      <span class="touch-help">点地面行走 · 拖动旋转 · 双指缩放</span>
+    </div>
+    <div class="dock">
+      <nav class="seasons" aria-label="选择季节">
+        <button class="season spring" type="button" data-season="0" aria-pressed="true"><span class="season-icon" aria-hidden="true">✿</span>春日</button>
+        <button class="season summer" type="button" data-season="1" aria-pressed="false"><span class="season-icon" aria-hidden="true">☀</span>盛夏</button>
+        <button class="season autumn" type="button" data-season="2" aria-pressed="false"><span class="season-icon" aria-hidden="true"></span>深秋</button>
+        <button class="season winter" type="button" data-season="3" aria-pressed="false"><span class="season-icon" aria-hidden="true">❄</span>寒冬</button>
+      </nav>
+      <div class="divider" aria-hidden="true"></div>
+      <button class="autoplay" type="button" aria-label="自动轮播四季" aria-pressed="false" title="自动轮播四季"><i class="play-icon" aria-hidden="true"></i></button>
+    </div>
+    <section class="voyage" id="voyage" aria-label="云海航行" hidden>
+      <div class="atlas" hidden>
+        <div class="atlas-sheet">
+          <header class="atlas-head"><div class="atlas-heading"><i class="compass-icon" aria-hidden="true"></i><h2>云海航图</h2></div><button class="sail-secondary atlas-close" type="button">返回浮岛</button></header>
+          <div class="atlas-spread">
+            <div class="atlas-map" aria-label="选择目的地"><canvas class="chart-paper" aria-hidden="true"></canvas><div class="map-pins"></div><span class="chart-scale" aria-hidden="true">风向 N</span></div>
+            <div class="route-info"></div>
+          </div>
+          <div class="atlas-log"></div>
+        </div>
+      </div>
+      <div class="sailing" hidden>
+        <span class="sr-only" id="voyage-keys">云舟自动前行。A、D 或左右方向键掌舵，W 加速，S 减速，G 切换领航辅助。按 Esc 暂泊航图。</span>
+        <div class="sail-top"><div class="route-plate"><i class="compass-icon" aria-hidden="true"></i><div><span class="route-type"></span><h2 class="route-name"></h2></div></div><button class="sail-secondary moor" type="button">暂泊航图</button></div>
+        <div class="sail-hud"><div class="course-card"><div class="course-heading"><strong>领航图</strong><span class="mail-tally"></span></div><canvas class="course-paper" width="320" height="112" aria-hidden="true"></canvas><div class="course-meta"></div></div>
+          <div class="helm"><div class="helm-guide" role="status"></div><div class="helm-keys">
+            <button type="button" class="steer" data-steer="-1" aria-label="向左掌舵">◀</button>
+            <button type="button" class="steer" data-steer="1" aria-label="向右掌舵">▶</button>
+            <button type="button" class="sail-secondary boost">扬帆加速</button>
+            <button type="button" class="sail-secondary pilot" aria-pressed="false">领航辅助</button>
+          </div></div>
+        </div>
+        <section class="port-panel" aria-labelledby="port-title" hidden><div class="port-body"></div></section>
+      </div>
+    </section>
+    <p class="error" hidden></p>
+    <noscript><p class="error">启用 JavaScript 后即可游览浮岛。</p></noscript>
+  </main>
+  <script src="./app.js?v={{asset_version}}" defer></script>
+</body>
+</html>

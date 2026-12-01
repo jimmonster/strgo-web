@@ -1,5 +1,7 @@
 // Traditional Chinese translations of fixed interface copy.
 export const traditional = {
+  "浮岛四季": "浮島四季",
+  "四季浮岛、岛民共建、采集垂钓与云海航行。": "四季浮島、島民共建、採集垂釣與雲海航行。",
   "管理视频工作流与成员授权 →": "管理影片工作流與成員授權 →",
   "AI 视频": "AI 影片",
   "文生视频、硬盘归档与在线播放。": "文字生成影片、硬碟歸檔與線上播放。",

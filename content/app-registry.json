@@ -199,6 +199,17 @@
       "symbol": "⋈"
     },
     {
+      "id": "S11",
+      "name": "浮岛四季",
+      "en": "FLOATING ISLAND SEASONS",
+      "group": "网页实验",
+      "route": "/floating-island/",
+      "description": "四季浮岛、岛民共建、采集垂钓与云海航行。",
+      "type": "floating-island",
+      "access": "本地体验",
+      "symbol": "✿"
+    },
+    {
       "id": "N01",
       "name": "交流社区",
       "en": "COMMUNITY",

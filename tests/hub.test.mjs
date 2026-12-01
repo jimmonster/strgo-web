@@ -10,17 +10,20 @@ import { EXPERIMENT_GROUP, escapeHTML as esc } from '../src/hub/core.js';
 
 const registry = JSON.parse(await readFile(new URL('../content/app-registry.json', import.meta.url)));
 test('public catalogue hides administrative routes and searches Chinese, English and paths', () => {
-  assert.equal(registry.entries.length, 30);
+  assert.equal(registry.entries.length, 31);
   assert.deepEqual(registry.entries.filter(entry => entry.group === EXPERIMENT_GROUP).map(entry => entry.id),
-    ['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S10']);
-  assert.equal(filterEntries(registry.entries, { role: 'guest' }).length, 27);
-  assert.equal(filterEntries(registry.entries, { role: 'admin' }).length, 30);
+    ['S01', 'S02', 'S03', 'S04', 'S05', 'S06', 'S07', 'S08', 'S10', 'S11']);
+  assert.equal(filterEntries(registry.entries, { role: 'guest' }).length, 28);
+  assert.equal(filterEntries(registry.entries, { role: 'admin' }).length, 31);
   assert.equal(filterEntries(registry.entries, { query: '/home' })[0].id, 'S01');
   assert.equal(filterEntries(registry.entries, { query: '  音乐  ' })[0].id, 'C03');
   assert.deepEqual(filterEntries(registry.entries, { group: '我的收藏', favorites: ['A01'] }), []);
   for (const query of ['虫潮生存', '蟲潮生存', 'Swarm Survival', 'スウォーム・サバイバル', '군단 생존', '/swarmera/survival/']) {
     const results = filterEntries(registry.entries, { role: 'guest', query });
     assert.deepEqual(results.map(entry => entry.id), ['S10'], query);
+  }
+  for (const query of ['浮岛四季', '浮島四季', 'Floating island seasons', '浮島の四季', '하늘섬의 사계절', '/floating-island/']) {
+    assert.deepEqual(filterEntries(registry.entries, { role: 'guest', query }).map(entry => entry.id), ['S11'], query);
   }
 });
 test('preferences tolerate corruption, filter unknown IDs and separate account keys', () => {
@@ -118,7 +121,7 @@ test('root hub opens its registered spaces and preserves classic root anchors', 
   assert.equal(panorama.document.querySelector('a.entry-link').getAttribute('href'), '/360/');
 
   const spaces = mount('#spaces');
-  assert.equal(spaces.document.querySelectorAll('.space-card').length, 9);
+  assert.equal(spaces.document.querySelectorAll('.space-card').length, 10);
   assert.equal(spaces.document.querySelector('[data-open="S09"]'), null);
   const survival = spaces.document.querySelector('.space-card[data-open="S10"]');
   assert.ok(survival);
@@ -126,6 +129,11 @@ test('root hub opens its registered spaces and preserves classic root anchors', 
   assert.equal(spaces.location.hash, '#space-survival');
   spaces.window.dispatchEvent(new spaces.dom.Event('hashchange'));
   assert.equal(spaces.document.querySelector('a.entry-link').getAttribute('href'), '/swarmera/survival/');
+  const islands = mount('#spaces');
+  islands.document.querySelector('.space-card[data-open="S11"]').dispatchEvent(new islands.dom.Event('click', { bubbles:true, cancelable:true }));
+  assert.equal(islands.location.hash, '#space-floating-island');
+  islands.window.dispatchEvent(new islands.dom.Event('hashchange'));
+  assert.equal(islands.document.querySelector('a.entry-link').getAttribute('href'), '/floating-island/');
 
   for (const hash of ['home','projects','stack','lab','contact']) {
     assert.equal(mount('#'+hash).redirected, '/classic/#'+hash);

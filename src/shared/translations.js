@@ -4,6 +4,8 @@ import { aiCopy } from './ai-copy.js';
 
 // Interface copy only. User-authored text, model output and terminal data are never translated.
 export const english = {
+  "浮岛四季": "Floating island seasons",
+  "四季浮岛、岛民共建、采集垂钓与云海航行。": "Seasonal floating islands, village building, gathering, fishing, and cloud-sea voyages.",
   "管理视频工作流与成员授权 →": "Manage video workflows and member access →",
   "AI 视频": "AI video",
   "文生视频、硬盘归档与在线播放。": "Text-to-video, disk storage and online playback.",

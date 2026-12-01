@@ -7,11 +7,14 @@
 | `content/app-registry.json` | 功能名称、ID、路径、分组、访问说明、画面编号、视觉变量 |
 | `src/hub/` | 门户、目录、空间详情、账号偏好、任务和作品页面 |
 | `src/panorama/` | `/360/` 全景浏览、本地/AI 作品导入，目录使用 S09 |
+| `src/floating-island/` | `/floating-island/` 浮岛四季，目录使用 S11；原 HTML 的脚本和样式拆为本站静态资源，兼容生产 CSP，保留浏览器本地存档 |
 | `src/shared/site-navigation.js` / `.css` | 使用相同清单的内嵌应用切换器；独立 Shadow DOM、外部样式 |
 | `src/image-playground/hub-theme.css`、`hub-links.js` | 生图主题和安全的原任务深链 |
 | `image_service/hub.py` | 当前用户的只读聚合索引，无新的业务数据库 |
 | `hub_build.py`、`build.py` | registry/tokens 生成、路由输出、版本摘要、经典版保留 |
 | `scripts/sync-hub-docs.py` | 从注册表生成可审阅的功能表和视觉变量表 |
+
+浮岛四季位于 `/floating-island/`，通过网页实验列表或名称、五语译名、路径搜索打开；页面左上角名称返回 `/hub/#spaces`。游戏脚本完整保留上传文件中的原始内容及 Three.js MIT 声明，样式拆分为本地 CSS，不放宽生产 CSP。存档继续由原游戏保存在当前浏览器中。
 
 根构建仍不替代 `apps/*` 的独立构建。NEXUS 切换器放在根站实际使用的 `src/nexus/`；`apps/nexus/` 独立工程保持原状，未来同步覆盖时应保留这项集成。DREAMS 不直接修改同步副本。
 

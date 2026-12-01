@@ -23,7 +23,7 @@ class HubBuildTests(unittest.TestCase):
             classic = (output / 'classic/index.html').read_text()
             self.assertIn('floating-navbar', classic)
             self.assertIn('/hub/', classic)
-            for route in ['hub', 'classic', 'ai/tasks', 'ai/assets', 'home', 'dance', 'nexus', 'terminal']:
+            for route in ['hub', 'classic', 'ai/tasks', 'ai/assets', 'home', 'dance', 'nexus', 'terminal', 'floating-island']:
                 self.assertTrue((output / route / 'index.html').is_file())
             self.assertNotIn('="./assets/', (output / 'classic/index.html').read_text())
             for route in ['hub', 'ai/tasks', 'ai/assets']:
@@ -38,8 +38,17 @@ class HubBuildTests(unittest.TestCase):
             sitemap = ET.parse(output / 'sitemap.xml')
             urls = [element.text for element in sitemap.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
             self.assertEqual(len(urls), len(set(urls)))
-            for route in ('/polyverse/', '/meow/', '/swarmera/', '/swarmera/survival/'):
+            for route in ('/polyverse/', '/meow/', '/swarmera/', '/swarmera/survival/', '/floating-island/'):
                 self.assertIn('https://strgo.com' + route, urls)
+            island = (output / 'floating-island/index.html').read_text(encoding='utf-8')
+            self.assertIn('data-strgo-ui="experience"', island)
+            self.assertIn('href="/hub/#spaces"', island)
+            self.assertIn('rel="canonical" href="https://strgo.com/floating-island/"', island)
+            self.assertNotIn('<style>', island)
+            self.assertNotIn('<script>', island)
+            self.assertNotIn('{{', island)
+            for asset in ('app.js', 'styles.css'):
+                self.assertEqual((output / 'floating-island' / asset).read_bytes(), (build.ROOT / 'src/floating-island' / asset).read_bytes())
             for route in ('/admin/', '/forum/', '/ai/assets/', '/360/fixed-render.html'):
                 self.assertNotIn('https://strgo.com' + route, urls)
             workflow = (output / 'local-studio/index.html').read_text()
