@@ -31,7 +31,7 @@ export function setupItems({ open, updated, removed }) {
       content: [t('阳光下的大学校园广场'), t('校园全景'), '校园全景'].join(' ') }, query);
     const empty = $('#items-empty');
     empty.hidden = shown.length > 0 || (!!query && !campus.hidden);
-    empty.textContent = t(query ? '没有找到匹配的全景。' : '生成或导入一张 2:1 全景图，即可创建自己的条目。');
+    empty.textContent = t(query ? '没有找到匹配的全景。' : '生成或导入图片，即可创建自己的条目。');
     search.placeholder = t('搜索标题或描述');
     for (const item of shown) {
       const card = document.createElement('article'); card.className = 'saved-item'; card.dataset.itemId = item.id;
@@ -97,8 +97,9 @@ export function setupItems({ open, updated, removed }) {
   async function remember(source, { width, height, image, owner: account }, signal) {
     let thumbnail;
     if (source.kind === 'local') {
-      const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 160;
-      canvas.getContext('2d')?.drawImage(image, 0, 0, 320, 160);
+      const scale = Math.min(1, 320 / width, 160 / height);
+      const canvas = document.createElement('canvas'); canvas.width = Math.max(1, Math.round(width * scale)); canvas.height = Math.max(1, Math.round(height * scale));
+      canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height);
       thumbnail = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.75));
     }
     try {

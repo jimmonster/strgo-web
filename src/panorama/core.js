@@ -35,13 +35,30 @@ export function validateFile(file) {
 
 export function validateDimensions(width, height) {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 2 || height < 1) throw new Error('图片无法读取，请换一张图片。');
-  if (width > 16384 || height > 8192) throw new Error('图片最大支持 16384 × 8192。');
-  if (Math.abs(width / height - 2) > 0.02) throw new Error('请使用宽高比为 2:1 的全景图片。');
+  if (width > 16384 || height > 16384 || width * height > 16384 * 8192) throw new Error('图片尺寸过大，请缩小后重试。');
 }
 
 export function textureDimensions(width, height, maximum) {
   const scale = Math.min(1, Math.max(2, maximum) / width, Math.max(2, maximum) / height);
   return { width: Math.max(1, Math.floor(width * scale)), height: Math.max(1, Math.floor(height * scale)) };
+}
+
+// A complete equirectangular sphere is 2:1. Center other image ratios on it
+// without stretching, leaving the directions absent from the source blank.
+export function panoramaTextureLayout(width, height, maximum) {
+  const unscaledWidth = Math.max(width, height * 2);
+  const textureWidth = Math.max(2, Math.floor(Math.min(unscaledWidth, Math.max(2, maximum)) / 2) * 2);
+  const scale = textureWidth / unscaledWidth;
+  const textureHeight = textureWidth / 2;
+  const drawWidth = width * scale, drawHeight = height * scale;
+  return { width: textureWidth, height: textureHeight,
+    x: (textureWidth - drawWidth) / 2, y: (textureHeight - drawHeight) / 2, drawWidth, drawHeight };
+}
+
+export function aspectRatio(width, height) {
+  let a = width, b = height;
+  while (b) [a, b] = [b, a % b];
+  return `${width / a}:${height / a}`;
 }
 
 export function requestedImage(search) {

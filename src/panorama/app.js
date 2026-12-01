@@ -1,4 +1,4 @@
-import { DEFAULT_VIEW, MIN_FOV, MAX_FOV, normalizeView, dragView, pinchView, validateFile, validateDimensions, requestedImage, assetPath, assetThumbnailPath, SelectionVersion } from './core.js';
+import { DEFAULT_VIEW, MIN_FOV, MAX_FOV, normalizeView, dragView, pinchView, validateFile, validateDimensions, aspectRatio, requestedImage, assetPath, assetThumbnailPath, SelectionVersion } from './core.js';
 import { requestJSON } from '../shared/catalog.js';
 import { setupI18n, translate as t } from '../shared/i18n.js';
 import { icon } from '../shared/icons.js';
@@ -14,7 +14,7 @@ const gallery = $('#gallery'), viewerPage = $('#viewer-page'), fullscreenButton 
 $('#fullscreen-icon').innerHTML = icon('fullscreen');
 const campus = { url: '/assets/panoramas/campus.webp', name: '阳光下的大学校园广场', kind: 'campus' };
 const version = new SelectionVersion();
-let view = { ...DEFAULT_VIEW }, engine, initializing, current, loadController, ready = false, disposed = false;
+let view = { ...DEFAULT_VIEW }, engine, initializing, current, sourceSize, loadController, ready = false, disposed = false;
 let feedback = '正在载入全景…', feedbackError = false, retrySource = campus, immersive = false, fullscreenPending = false, previousFocus;
 let libraryController, librarySerial = 0, libraryOwner, nextCursor = null, libraryBusy = false, privateOwner;
 const pointers = new Map();
@@ -102,6 +102,12 @@ function updateLabels() {
     $('#source-kind').textContent = t(current.tourId ? '固定机位全景' : { campus: '校园全景', local: '本地图片', ai: 'AI 生图作品' }[current.kind]);
     $('#source-content').textContent = current.content || '';
     $('#source-content').hidden = !current.content;
+  }
+  if (sourceSize) {
+    const { width, height } = sourceSize;
+    $('#source-info').textContent = `${width} × ${height} · ${aspectRatio(width, height)}`;
+    $('#source-coverage').hidden = width === height * 2;
+    $('#source-coverage').textContent = t('图片保留原比例，未覆盖的全景区域以背景填充。');
   }
   $('#feedback').textContent = t(feedback);
   $('#feedback').classList.toggle('error', feedbackError);
@@ -201,7 +207,7 @@ async function load(source) {
     if (!version.isCurrent(ticket) || disposed) return;
     renderer.setImage(image); current = source; privateOwner = owner;
     $('#fallback').hidden = true;
-    $('#source-info').textContent = `${image.naturalWidth} × ${image.naturalHeight} · 2:1`;
+    sourceSize = { width: image.naturalWidth, height: image.naturalHeight };
     setReady(true); aimView(source.preserveView ? view : DEFAULT_VIEW); updateLabels(); status('全景已就绪。');
     fixedTours.selectionChanged(source);
     viewport.dataset.source = source.kind;
@@ -369,7 +375,7 @@ async function fetchLibrary(append = false) {
       $('#ai-items').append(button);
     }
     nextCursor = result.next_cursor; $('#ai-more').hidden = !nextCursor;
-    libraryMessage($('#ai-items').childElementCount ? '选择作品后会检查 2:1 比例。' : '还没有作品，先去 AI 生图创作一张全景。');
+    libraryMessage($('#ai-items').childElementCount ? '支持不同宽高比，图片会保留原比例。' : '还没有作品，先去 AI 生图创作一张全景。');
   } catch (error) {
     if (!controller.signal.aborted && serial === librarySerial) {
       $('#ai-items').replaceChildren(); $('#ai-more').hidden = true; nextCursor = null;
@@ -389,6 +395,7 @@ function clearPrivate() {
   if (privateOwner || retrySource?.kind === 'ai') {
     version.next(); loadController?.abort(); privateOwner = null; current = null;
     engine?.clear(); setReady(false); $('#fallback').hidden = false; viewport.dataset.source = 'campus';
+    sourceSize = { width: 1774, height: 887 }; $('#source-coverage').hidden = true;
     $('#source-name').textContent = t(campus.name); $('#source-kind').textContent = t('校园全景'); $('#source-info').textContent = '1774 × 887 · 2:1';
     $('#source-content').textContent = ''; $('#source-content').hidden = true; $('#save-current').hidden = true;
     retrySource = campus; status('正在载入全景…'); return true;

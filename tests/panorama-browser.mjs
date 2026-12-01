@@ -113,6 +113,23 @@ try {
   check('opening /360/ shows a preview gallery and prominent generation action before starting WebGL');
   assert.equal(await page.locator('#viewport canvas').count(),1);
   assert.equal(await page.locator('#source-info').textContent(),'1774 × 887 · 2:1');
+  for (const size of [{width:1440,height:1000},{width:390,height:844},{width:812,height:375},{width:320,height:568}]) {
+    await page.setViewportSize(size);
+    await page.waitForFunction(() => {
+      const viewport = document.querySelector('#viewport').getBoundingClientRect();
+      const canvas = document.querySelector('#viewport canvas');
+      return viewport.width > 0 && viewport.height > 0 && Math.abs(canvas.width - viewport.width * devicePixelRatio) < 3;
+    });
+    const dimensions = await page.locator('#viewport').evaluate(element => {
+      const rect=element.getBoundingClientRect(), canvas=element.querySelector('canvas').getBoundingClientRect();
+      return {width:rect.width,height:rect.height,canvasWidth:canvas.width,canvasHeight:canvas.height,screenHeight:innerHeight,scrollWidth:document.documentElement.scrollWidth,screenWidth:innerWidth};
+    });
+    assert.ok(dimensions.height <= dimensions.screenHeight);
+    assert.ok(Math.abs(dimensions.width-dimensions.canvasWidth)<1 && Math.abs(dimensions.height-dimensions.canvasHeight)<1);
+    assert.ok(dimensions.scrollWidth<=dimensions.screenWidth);
+  }
+  await page.setViewportSize({width:1440,height:1000});
+  check('viewer and canvas resize for desktop, phones and short landscape screens');
   const before=await page.locator('#viewport').screenshot();
   const box=await page.locator('#viewport').boundingBox();
   await page.mouse.move(box.x+box.width*.5,box.y+box.height*.5); await page.mouse.down();
@@ -135,16 +152,24 @@ try {
   await waitSource(page,'local'); assert.equal(await page.locator('#source-name').textContent(),'我的校园.webp');
   await backToGallery(page); await page.locator('#panorama-file').setInputFiles({name:'我的校园.webp',mimeType:'image/webp',buffer:image}); await waitSource(page,'local');
   assert.equal(mutations,0);
-  const square=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=64;return c.toDataURL('image/png').split(',')[1];});
+  const square=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=c.height=64;const ctx=c.getContext('2d');ctx.fillStyle='#d45438';ctx.fillRect(0,0,64,64);return c.toDataURL('image/png').split(',')[1];});
   await backToGallery(page); await page.locator('#panorama-file').setInputFiles({name:'square.png',mimeType:'image/png',buffer:Buffer.from(square,'base64')});
-  await page.waitForFunction(()=>document.querySelector('#feedback').textContent.includes('2:1'));
-  assert.equal(await page.locator('#source-name').textContent(),'我的校园.webp');
-  await backToGallery(page); await page.locator('#panorama-file').setInputFiles({name:'broken.png',mimeType:'image/png',buffer:Buffer.from('not an image')});
+  await waitSource(page,'local');
+  assert.equal(await page.locator('#source-name').textContent(),'square.png');
+  assert.equal(await page.locator('#source-info').textContent(),'64 × 64 · 1:1');
+  assert.ok(await page.locator('#source-coverage').isVisible());
+  await backToGallery(page);
+  const squareCard=page.locator(savedCards).filter({hasText:'square.png'});
+  await squareCard.locator('img').evaluate(img=>img.decode());
+  assert.deepEqual(await squareCard.locator('img').evaluate(img=>[img.naturalWidth,img.naturalHeight]),[64,64]);
+  const squarePreview=await squareCard.locator('.item-preview').boundingBox();
+  assert.ok(Math.abs(squarePreview.width-squarePreview.height)<2);
+  await page.locator('#panorama-file').setInputFiles({name:'broken.png',mimeType:'image/png',buffer:Buffer.from('not an image')});
   await page.waitForFunction(()=>document.querySelector('#feedback').textContent.includes('无法读取'));
-  assert.equal(await page.locator('#source-name').textContent(),'我的校园.webp');
+  assert.equal(await page.locator('#source-name').textContent(),'square.png');
   await openCampus(page);
   await backToGallery(page);
-  check('local imports and repeat selection stay local; corrupt and non-2:1 imports preserve the current view');
+  check('local imports stay local, preserve non-2:1 thumbnails, and reject corrupt images without replacing the view');
 
   await page.locator('#open-ai').click(); await page.waitForSelector('.ai-item');
   assert.equal(await page.locator('#ai-items script').count(),0);
@@ -429,11 +454,12 @@ try {
   edgeState.presetLoadError=false; await edgePage.locator('#refresh-panorama-presets').click();
   await edgePage.waitForFunction(()=>!document.querySelector('#generate-panorama').disabled);
   edgeState.generatedDimensions=[64,64];
-  await edgePage.locator('#panorama-scene').fill('模型返回错误比例的场景'); await edgePage.locator('#generate-panorama').click();
-  await edgePage.waitForFunction(()=>document.querySelector('#panorama-job-error').textContent.includes('2:1'));
+  await edgePage.locator('#panorama-scene').fill('模型返回方形图片的场景'); await edgePage.locator('#generate-panorama').click();
+  await edgePage.waitForSelector(savedCards);
   assert.equal(await edgePage.locator('#viewport canvas').count(),0);
-  assert.equal(await edgePage.locator(savedCards).count(),0); assert.equal(edgeState.posts.length,1);
-  await edgeContext.close(); check('missing configuration, zero quota and failed templates block submission; non-2:1 generated results preserve the current panorama');
+  assert.equal(await edgePage.locator(savedCards).count(),1); assert.equal(edgeState.posts.length,1);
+  assert.match(await edgePage.locator(savedCards).textContent(),/64 × 64/);
+  await edgeContext.close(); check('missing configuration, zero quota and failed templates block submission; non-2:1 generated results are saved');
 
   const resumedContext=await browser.newContext({locale:'zh-CN'}), resumedPage=await resumedContext.newPage();
   const resumedState={user:'resume-creator',jobStatus:'generating'}; await stubAPI(resumedPage,resumedState);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { DEFAULT_VIEW, normalizeView, dragView, pinchView, viewDirection, validateFile, validateDimensions, textureDimensions, requestedImage, assetPath, SelectionVersion } from '../src/panorama/core.js';
+import { DEFAULT_VIEW, normalizeView, dragView, pinchView, viewDirection, validateFile, validateDimensions, textureDimensions, panoramaTextureLayout, aspectRatio, requestedImage, assetPath, SelectionVersion } from '../src/panorama/core.js';
 import { panoramaDraft, panoramaPath } from '../src/image-playground/hub-links.js';
 import { panoramaCopy } from '../src/shared/panorama-copy.js';
 import { filterEntries } from '../src/shared/catalog.js';
@@ -82,16 +82,31 @@ test('spherical camera directions face the texture center and stay normalized', 
     assert.ok(Math.abs(Math.hypot(...viewDirection({ yaw, pitch })) - 1) < 1e-12);
   }
 });
-test('imports validate format, size, decoded ratio and dimension limits', () => {
+test('imports accept different aspect ratios while enforcing format and size limits', () => {
   for (const type of ['image/jpeg', 'image/png', 'image/webp']) validateFile({ size: 100, type });
   validateFile({ size: 100, type: '', name: '校园.WEBP' });
   for (const file of [{size:0,type:'image/png'}, {size:41*1024*1024,type:'image/png'}, {size:100,type:'image/svg+xml'}, {size:100,type:'',name:'bad.html'}]) assert.throws(() => validateFile(file));
-  for (const size of [[1774,887], [2048,1024], [16384,8192], [2001,1000]]) validateDimensions(...size);
-  for (const size of [[1000,1000], [0,0], [16386,8193], [NaN,1], [1024,-1]]) assert.throws(() => validateDimensions(...size));
+  for (const size of [[1774,887], [2048,1024], [16384,8192], [8192,16384], [2001,1000], [1000,1000], [1920,1080], [1080,1920]]) validateDimensions(...size);
+  for (const size of [[0,0], [16386,8193], [16384,8193], [NaN,1], [1024,-1]]) assert.throws(() => validateDimensions(...size));
 });
 test('GPU texture sizes honor hardware limits without upscaling', () => {
   assert.deepEqual(textureDimensions(8192,4096,2048), {width:2048,height:1024});
   assert.deepEqual(textureDimensions(1774,887,4096), {width:1774,height:887});
+});
+test('panorama layouts preserve source proportions and center uncovered angles within GPU limits', () => {
+  assert.deepEqual(panoramaTextureLayout(2048,1024,8192), {width:2048,height:1024,x:0,y:0,drawWidth:2048,drawHeight:1024});
+  assert.deepEqual(panoramaTextureLayout(1000,1000,8192), {width:2000,height:1000,x:500,y:0,drawWidth:1000,drawHeight:1000});
+  assert.deepEqual(panoramaTextureLayout(4000,1000,8192), {width:4000,height:2000,x:0,y:500,drawWidth:4000,drawHeight:1000});
+  for (const [width,height] of [[1920,1080], [1080,1920], [16384,8192], [8192,16384], [2,16384]]) {
+    const layout=panoramaTextureLayout(width,height,2048);
+    assert.equal(layout.width,layout.height*2);
+    assert.ok(layout.width<=2048 && layout.drawWidth<=width && layout.drawHeight<=height);
+    assert.ok(Math.abs(layout.drawWidth/layout.drawHeight-width/height)<1e-10);
+    assert.ok(layout.x>=0 && layout.y>=0);
+  }
+  assert.equal(aspectRatio(1774,887),'2:1');
+  assert.equal(aspectRatio(1920,1080),'16:9');
+  assert.equal(aspectRatio(1080,1920),'9:16');
 });
 test('AI links accept opaque IDs only, panorama drafts never override job reuse', () => {
   const id='a'.repeat(32);

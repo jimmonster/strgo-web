@@ -1,5 +1,5 @@
 import * as THREE from '../assets/vendor/three.module.js';
-import { textureDimensions, viewDirection } from './core.js';
+import { panoramaTextureLayout, viewDirection } from './core.js';
 
 export function createPanoramaRenderer(container, onContextChange) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power' });
@@ -34,13 +34,14 @@ export function createPanoramaRenderer(container, onContextChange) {
   return {
     setView(view) { camera.fov = view.fov; camera.updateProjectionMatrix(); camera.lookAt(...viewDirection(view)); invalidate(); },
     setImage(image) {
-      const size = textureDimensions(image.naturalWidth, image.naturalHeight, Math.min(renderer.capabilities.maxTextureSize, 8192));
+      const size = panoramaTextureLayout(image.naturalWidth, image.naturalHeight, Math.min(renderer.capabilities.maxTextureSize, 8192));
       let source = image;
-      if (size.width !== image.naturalWidth || size.height !== image.naturalHeight) {
+      if (size.width !== image.naturalWidth || size.height !== image.naturalHeight || size.x || size.y) {
         source = document.createElement('canvas'); source.width = size.width; source.height = size.height;
         const context = source.getContext('2d');
         if (!context) throw new Error('图片无法读取，请换一张图片。');
-        context.drawImage(image, 0, 0, size.width, size.height);
+        context.fillStyle = '#101922'; context.fillRect(0, 0, size.width, size.height);
+        context.drawImage(image, size.x, size.y, size.drawWidth, size.drawHeight);
       }
       const texture = new THREE.Texture(source);
       texture.colorSpace = THREE.SRGBColorSpace;

@@ -51,8 +51,9 @@ button.primary:not(:disabled):hover {
 #saved-items { display: contents; }
 #gallery .saved-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr)); }
 #gallery .items-heading { flex-wrap: wrap; }
-#gallery .item-preview { position: relative; height: auto; aspect-ratio: 2 / 1; overflow: hidden; }
-#gallery .item-preview img { position: absolute; inset: 0; }
+#gallery .item-preview { position: relative; height: auto; min-height: 100px; overflow: hidden; }
+#gallery .item-preview > * { grid-area: 1 / 1; }
+#gallery .item-preview img { position: static; width: 100%; height: auto; max-height: 320px; object-fit: contain; }
 #gallery .item-preview:focus-visible { outline-offset: -4px; }
 #items-feedback:empty { display: none; }
 #items-feedback, .gallery-storage { margin-top: 12px; }
@@ -78,3 +79,7 @@ button.primary:not(:disabled):hover {
 .viewer:is(:fullscreen, .is-immersive):not(.fullscreen-controls-visible) .viewer-controls {
   display: none;
 }
+
+/* Fit the available screen height in portrait and landscape, including short screens. */
+.viewport { height: min(65dvh, 720px); min-height: 0; }
+.fallback { object-fit: contain; background: #101922; }
