@@ -11,6 +11,31 @@ export function sanitizePreferences(value, entries) {
     mode: value?.mode === 'immersive' ? 'immersive' : 'console', motion: value?.motion === 'off' ? 'off' : 'auto' };
 }
 
+// Unlisted entries retain their original relative order, including newly added features.
+export function sortEntries(entries, order = []) {
+  if (!order.length) return [...entries];
+  const rank = new Map(order.map((id, index) => [id, index]));
+  return [...entries].sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
+}
+
+// One default order keeps every portal list stable when an administrator first edits it.
+export function siteOrder(entries, saved = []) {
+  const preferred = ['C01', 'C02', 'C03', 'C07', 'C04', 'S09', 'N01',
+    'C06', 'U02', 'U01', 'U03', 'U04', 'C05', 'A01', 'A02', 'G01', 'N02', 'N03', 'N04', 'N05', 'N06'];
+  const known = new Set(entries.map(entry => entry.id));
+  return [...new Set([...saved, ...preferred.filter(id => known.has(id)), ...entries.map(entry => entry.id)])];
+}
+
+export function moveEntryOrder(entries, order, id, targetId, after = false) {
+  const known = new Set(entries.map(entry => entry.id));
+  const ids = sortEntries([...entries, ...order.filter(id => !known.has(id)).map(id => ({ id }))], order).map(entry => entry.id);
+  const from = ids.indexOf(id), target = ids.indexOf(targetId);
+  if (from < 0 || target < 0 || id === targetId) return ids;
+  ids.splice(from, 1);
+  ids.splice(ids.indexOf(targetId) + (after ? 1 : 0), 0, id);
+  return ids;
+}
+
 export function readPreferences(storage, userId, entries) {
   try { return sanitizePreferences(JSON.parse(storage.getItem('strgo:hub:v1:' + (userId || 'guest')) || '{}'), entries); }
   catch { return sanitizePreferences({}, entries); }

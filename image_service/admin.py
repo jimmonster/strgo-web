@@ -83,6 +83,21 @@ def dispatch(service, method, path, query, payload, user):
             raise Problem(401, '登录已失效，请重新登录。')
         if actor['role'] != 'admin':
             raise Problem(403, '仅管理员可访问全站后台。')
+        if path == '/hub-order' and method == 'PUT':
+            from . import hub
+            order, revision = payload.get('order'), payload.get('revision')
+            hub.validate_order(order)
+            if type(revision) is not int or not 0 <= revision < 2**53 - 1:
+                raise Problem(400, '排序版本无效，请刷新后重试。')
+            current = hub.read_order(db)
+            if revision != current['revision']:
+                raise Problem(409, '排序已被其他管理员更新，请重新加载后再调整。')
+            updated = {'order': order, 'revision': revision + 1}
+            db.execute('INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                       (hub.ORDER_KEY, json.dumps(updated, ensure_ascii=False)))
+            audit(db, actor['id'], 'update_hub_order', detail={'count': len(order), 'revision': revision + 1})
+            service.dirty()
+            return 200, updated, {}
         if path == '/session' and method == 'GET':
             return 200, {'user': service.user_info(actor), 'csrf': user['csrf']}, {}
         if path == '/summary' and method == 'GET':

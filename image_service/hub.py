@@ -1,4 +1,4 @@
-"""Read-only, owner-scoped indexes for the STRGO portal.
+"""Owner-scoped indexes and public display order for the STRGO portal.
 
 Only local, already authenticated services participate. Workflow deliberately
 keeps its separate host-only session; no credentials or provider URLs leave here.
@@ -23,6 +23,30 @@ AI_STATES = {'QUEUED': 'queued', 'DISPATCHING': 'running', 'RUNNING': 'running',
              'SAVING': 'saving', 'RECONCILING': 'unknown', 'SUCCEEDED': 'complete',
              'FAILED': 'failed', 'CANCELLED': 'cancelled',
              'CANCEL_REQUESTED': 'cancelling', 'INTERRUPTED': 'interrupted'}
+
+ORDER_KEY = 'hub_display_order_v1'
+
+
+def validate_order(value):
+    if (not isinstance(value, list) or len(value) > 512
+            or any(not isinstance(item, str) or not re.fullmatch(r'[A-Z][0-9]{2}', item) for item in value)
+            or len(set(value)) != len(value)):
+        raise Problem(400, '功能排序格式无效。')
+
+
+def read_order(db):
+    row = db.execute('SELECT value FROM meta WHERE key=?', (ORDER_KEY,)).fetchone()
+    if not row:
+        return {'order': [], 'revision': 0}
+    try:
+        result = json.loads(row['value'])
+        if not isinstance(result, dict) or type(result.get('revision')) is not int or not 0 <= result['revision'] < 2**53:
+            raise ValueError()
+        validate_order(result.get('order'))
+        return {'order': result['order'], 'revision': result['revision']}
+    except (ValueError, TypeError, Problem):
+        # Do not silently overwrite a corrupt saved order on the next update.
+        raise Problem(503, '功能排序数据暂不可用，请联系管理员检查。')
 
 
 def encode_cursor(kind, source, state, row):

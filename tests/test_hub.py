@@ -41,6 +41,35 @@ class HubTests(unittest.TestCase):
     def get(self, kind='tasks', query='', session=None):
         return self.call('GET', '/hub/' + kind + query, session=session or self.admin)[1]
 
+    def test_site_order_is_public_read_admin_write_and_durable(self):
+        member = self.register('member')
+        self.assertEqual(self.call('GET', '/hub/order')[1], {'order': [], 'revision': 0})
+        body = {'order': ['C02', 'C01', 'S11'], 'revision': 0}
+        self.assert_problem(401, lambda: self.call('PUT', '/admin/hub-order', body))
+        self.assert_problem(403, lambda: self.call('PUT', '/admin/hub-order', body, member))
+        self.assert_problem(403, lambda: self.call('PUT', '/admin/hub-order', body, self.admin, {'X-CSRF-Token': 'wrong'}))
+        self.assert_problem(403, lambda: self.call('PUT', '/admin/hub-order', body, self.admin, {'Origin': 'https://elsewhere.example'}))
+        updated = self.call('PUT', '/admin/hub-order', body, self.admin)[1]
+        self.assertEqual(updated, {'order': body['order'], 'revision': 1})
+        self.assertEqual(self.call('GET', '/hub/order')[1], updated)
+        self.assertEqual(self.call('GET', '/hub/order', session=member)[1], updated)
+        # A fresh connection sees the persisted state and the admin audit record.
+        with self.store.connect() as db:
+            self.assertEqual(hub.read_order(db), updated)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM admin_audit WHERE action='update_hub_order'").fetchone()[0], 1)
+
+    def test_site_order_rejects_invalid_and_stale_updates(self):
+        for order in [['C01', 'C01'], ['<script>'], [1], ['C01'] * 513, 'C01']:
+            self.assert_problem(400, lambda order=order: self.call('PUT', '/admin/hub-order', {'order': order, 'revision': 0}, self.admin))
+        self.assert_problem(400, lambda: self.call('PUT', '/admin/hub-order', {'order': [], 'revision': True}, self.admin))
+        self.call('PUT', '/admin/hub-order', {'order': ['C01'], 'revision': 0}, self.admin)
+        self.assert_problem(409, lambda: self.call('PUT', '/admin/hub-order', {'order': ['C02'], 'revision': 0}, self.admin))
+        self.assertEqual(self.call('GET', '/hub/order')[1], {'order': ['C01'], 'revision': 1})
+        with self.store.connect() as db:
+            db.execute('UPDATE meta SET value=? WHERE key=?', ('not json', hub.ORDER_KEY))
+        self.assert_problem(503, lambda: self.call('GET', '/hub/order'))
+        self.assert_problem(503, lambda: self.call('PUT', '/admin/hub-order', {'order': [], 'revision': 0}, self.admin))
+
     def test_owner_isolation_including_admin_and_private_field_projection(self):
         member = self.register('member')
         mine = [self.seed(self.admin, asset=True), self.seed(self.admin, 'music', 'SUCCEEDED', asset=True)]

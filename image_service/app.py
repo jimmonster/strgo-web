@@ -457,6 +457,10 @@ class Service:
         if source and method == 'GET':
             from .video_inputs import serve
             return serve(self.store, source[1], source[2], query.get('token', [''])[0])
+        if path == API + '/hub/order' and method == 'GET':
+            from . import hub
+            with self.store.connect() as db:
+                return 200, hub.read_order(db), {}
         user = self.session(headers)
         if path == API + '/terminal-session' and method == 'GET':
             if not user:

@@ -1,8 +1,11 @@
 import { icon } from '../shared/icons.js';
-import { EXPERIMENT_GROUP, escapeHTML as esc, readPreferences, writePreferences, filterEntries, requestJSON, allowedAction } from './core.js';
+import { EXPERIMENT_GROUP, escapeHTML as esc, readPreferences, writePreferences, filterEntries, sortEntries, siteOrder, moveEntryOrder, requestJSON, allowedAction } from './core.js';
 import { art, startOrbit } from './visuals.js';
 
 const D = window.STRGO, E = D.entries;
+// The experiments directory is a navigational group, not a new registry app.
+const experimentGroup = { id: 'G01', name: '网页实验', type: 'spaces' };
+const orderEntries = [...E, experimentGroup];
 let storage;
 try { storage = window.localStorage; } catch { /* Private browsing can disable storage. */ }
 const $ = selector => document.querySelector(selector), $$ = selector => [...document.querySelectorAll(selector)];
@@ -13,16 +16,17 @@ const pageDefault = location.pathname.startsWith('/ai/tasks') ? 'tasks' : locati
 const view = () => location.hash.slice(1).split('?')[0] || pageDefault;
 let state = { ...readPreferences(storage, null, E), user: null, csrf: '', role: 'guest' };
 let filter = '全部', query = '', checked = false, sessionError = '', sessionSerial = 0;
+let homeTab = 'common', sorting = false, draggedId = null;
+let serverOrder = [], draftOrder = [], orderRevision = null, orderError = false, orderSerial = 0, savingOrder = false;
 let stopOrbit = () => {}, collectionRequest, collection = null, listSource = 'all', listState = 'all';
 const available = e => state.role === 'admin' || e.group !== '管理';
-for (const [key, value] of Object.entries(D.tokens)) document.documentElement.style.setProperty('--' + key, typeof value === 'number' ? value + 'px' : value);
 $('#classicLink').href = D.classicRoute;
 
 function persist() {
   try { writePreferences(storage, state.user?.id, state, E); }
   catch { toast('此浏览器无法保存偏好，本次操作仍可继续。'); }
 }
-function toast(text) { $('#toast').textContent = text; $('#toast').classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('#toast').classList.remove('show'), 4000); }
+function toast(text) { $('#toast').textContent = window.strgoI18n?.translate(text) || text; $('#toast').classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('#toast').classList.remove('show'), 4000); }
 function dialog(html) { $('#modalBody').innerHTML = html; if (!modal.open) modal.showModal(); $('#modalBody').querySelector('input,button,a')?.focus(); }
 function go(name) { if (view() === name) render(); else location.hash = name; }
 function remember(e) { state.recent = [e.id, ...state.recent.filter(id => id !== e.id)].slice(0, 8); persist(); }
@@ -40,71 +44,74 @@ function openEntry(id) {
 function restartOrbit() { stopOrbit(); stopOrbit = view() === 'hub' && !document.hidden ? startOrbit($('#orbital'), state.motion) : () => {}; }
 
 function toolCard(entry) {
-  return `<a class="tool-card" data-entry="${entry.id}" href="${esc(entry.route)}">
-    <span class="symbol">${icon(entry.type)}</span><span class="arrow" aria-hidden="true">↗</span>
-    <h3>${entry.name}</h3>
-  </a>`;
+  const content = `<span class="symbol">${icon(entry.type)}</span><span class="tool-copy"><strong>${esc(entry.name)}</strong><small>${esc(entry.description)}</small><span class="tool-access">${esc(entry.access)}</span></span>`;
+  return isExperiment(entry)
+    ? `<button class="tool-card" data-open="${esc(entry.id)}">${content}</button>`
+    : `<a class="tool-card" data-entry="${esc(entry.id)}" href="${esc(entry.route)}" ${entry.id === 'C05' ? 'target="_blank" rel="noopener noreferrer"' : ''}>${content}</a>`;
 }
 function spaceCard(e){return `<button class="space-card" data-open="${e.id}"><div class="space-art">${art(e.type)}<span class="space-arrow">↗</span></div><div class="space-title"><small>${e.en}</small><h3>${e.name}</h3><p>${e.description}</p></div></button>`}
 function homeShortcuts(ids) {
-  return ids.map(get).filter(entry => entry && available(entry) && !isExperiment(entry));
+  return ids.map(get).filter(entry => entry && available(entry));
 }
-function recentHtml(){const arr=homeShortcuts(state.recent).slice(0,3);return arr.length?arr.map(e=>`<div class="recent-item"><div class="mini-icon">${icon(e.type)}</div><div><strong>${e.name}</strong><small>本机访问记录 · ${e.group}</small></div><button data-open="${e.id}">继续 ↗</button></div>`).join(''):'<div class="empty"><h3>从一个小小的灵感开始。</h3><small>打开任意功能后，这里会记住你的最近访问。</small></div>'}
+function sortToggle() {
+  if (state.role !== 'admin') return '';
+  return sorting
+    ? `<button class="sort-toggle" data-sort-save ${savingOrder ? 'disabled' : ''}>${savingOrder ? '正在保存…' : '保存排序'}</button><button class="sort-toggle" data-sort-cancel ${savingOrder ? 'disabled' : ''}>取消</button>`
+    : `<button class="sort-toggle" data-sort-toggle ${orderRevision === null ? 'disabled' : ''}>调整顺序</button>`;
+}
+function orderNotice() { return orderError ? '<p class="notice">无法读取管理员排序，暂按默认顺序显示。<button data-reload-order>重试</button></p>' : ''; }
+function sortItem(entry, html, index, total) {
+  const controls = sorting ? `<div class="sort-controls"><button data-move="up" data-move-id="${esc(entry.id)}" ${index === 0 ? 'disabled' : ''}><span>上移</span><span class="sr-only"> ${esc(entry.name)}</span></button><button data-move="down" data-move-id="${esc(entry.id)}" ${index === total - 1 ? 'disabled' : ''}><span>下移</span><span class="sr-only"> ${esc(entry.name)}</span></button></div>` : '';
+  return `<div class="sort-item ${sorting ? 'is-sorting' : ''}" data-sort-item="${esc(entry.id)}" ${sorting ? 'draggable="true"' : ''}>${html}${controls}</div>`;
+}
+function sortedItems(entries, renderEntry) {
+  const ordered = sortEntries(entries, sorting ? draftOrder : siteOrder(orderEntries, serverOrder));
+  return ordered.map((entry, index) => sortItem(entry, renderEntry(entry), index, ordered.length)).join('');
+}
 function hub() {
-  const mainTools = ['C01', 'C02', 'C03', 'C07', 'C04', 'S09', 'N01'].map(get);
-  const shortcuts = homeShortcuts(state.favs);
-  const content = ['N02', 'N03', 'N04', 'N05', 'N06'].map(get);
-  const workspace = E.filter(entry => ['U03', 'U04'].includes(entry.id) || (entry.group === '管理' && available(entry)));
+  const mainTools = ['C01', 'C02', 'C03', 'C07', 'C04', 'S09', 'N01'].map(get).filter(Boolean);
+  const entries = homeTab === 'favorites' ? homeShortcuts(state.favs) : homeTab === 'recent' ? homeShortcuts(state.recent) : mainTools;
+  const content = [experimentGroup, ...['N02', 'N03', 'N04', 'N05', 'N06'].map(get).filter(Boolean)];
+  const workspace = ['C06', 'U02', 'U01', 'U03', 'U04', 'C05', 'A01', 'A02'].map(get).filter(entry => entry && available(entry));
   main.innerHTML = `
-    <section class="hero">
+    <section class="hero home-hero">
       <div class="orbit" aria-hidden="true"><canvas id="orbital"></canvas></div>
       <div class="hero-copy">
-        <h1>STRGO</h1>
+        <p class="home-kicker">YOUR PERSONAL SPACE</p>
+        <h1>欢迎来到 STRGO</h1>
         <p>AI 创作、360° 全景和创作交流。</p>
-        <div class="hero-actions"><a class="primary" href="/ai/">开始创作 ↗</a><a class="ghost" href="#catalog">浏览全部功能</a></div>
-      </div>
-      <div class="hero-mode">
-        <button data-mode="console" class="${state.mode === 'console' ? 'active' : ''}">控制台</button>
-        <button data-mode="immersive" class="${state.mode === 'immersive' ? 'active' : ''}">沉浸模式</button>
-        <button id="motionQuick">${state.motion === 'off' ? '动效已关闭' : '暂停动效'}</button>
       </div>
     </section>
+    <section class="section home-tools" aria-label="功能入口">
+      ${orderNotice()}
+      <div class="home-toolbar"><div class="home-filters" role="group" aria-label="功能入口">
+        ${[['common', '常用功能'], ['favorites', '我的收藏'], ['recent', '最近访问']].map(([id, label]) => `<button data-home-tab="${id}" aria-pressed="${homeTab === id}" class="${homeTab === id ? 'active' : ''}">${label}</button>`).join('')}
+      </div><div class="home-toolbar-actions">${homeTab === 'favorites' ? '<button class="link-button" data-go="catalog" data-catalog-favorites>管理收藏</button>' : ''}${entries.length > 1 ? sortToggle() : ''}</div></div>
+      ${sorting ? '<p class="sort-hint">拖动卡片或使用上移、下移调整顺序。</p>' : ''}
+      ${entries.length ? `<div class="tool-grid" data-sort-list>${sortedItems(entries, toolCard)}</div>` : `<div class="panel empty home-empty"><h3>${homeTab === 'favorites' ? '还没有收藏功能' : '暂无最近访问'}</h3><p>${homeTab === 'favorites' ? '在全部功能中收藏常用入口。' : '打开功能后，最近访问会显示在这里。'}</p>${homeTab === 'favorites' ? '<button data-go="catalog">浏览全部功能</button>' : ''}</div>`}
+    </section>
+    ${homeTab === 'common' ? `
     <section class="section">
-      <div class="section-head"><h2>常用功能</h2></div>
-      <div class="tool-grid">${mainTools.map(toolCard).join('')}</div>
-    </section>
-    <section class="section two-col">
-      <div class="panel">
-        <div class="section-head"><h3>继续上次的轨道</h3></div>
-        ${recentHtml()}
-      </div>
-      <div class="panel">
-        <div class="section-head"><h3>我的快捷入口</h3><button class="link-button" data-go="catalog" data-catalog-favorites>管理收藏 ↗</button></div>
-        ${shortcuts.length ? '<div class="route-strip">' + shortcuts.map(entry => `<button data-open="${entry.id}">${icon(entry.type)} ${entry.name}</button>`).join('') + '</div>' : ''}
-        <div class="route-strip"><button data-go="tasks">${icon('tasks')} 任务中心</button><button data-go="assets">${icon('assets')} 我的作品</button></div>
-      </div>
+      <div class="section-head"><h2>我的工作区</h2></div>
+      <div class="home-links" data-sort-list>${sortedItems(workspace, entry => `<button data-open="${esc(entry.id)}">${icon(entry.type)}<span>${esc(entry.name)}</span></button>`)}</div>
     </section>
     <section class="section">
       <div class="section-head"><h2>社区内容</h2></div>
-      <div class="content-links">${content.map(entry => `<button data-open="${entry.id}"><span>${icon(entry.type)}</span><h3>${entry.name}</h3></button>`).join('')}</div>
-    </section>
-    <section class="section">
-      <div class="section-head"><h2>管理你的工作区</h2></div>
-      <div class="route-strip">${workspace.map(entry => `<button data-open="${entry.id}">${icon(entry.type)} ${entry.name}</button>`).join('')}</div>
-    </section>`;
+      <div class="home-links" data-sort-list>${sortedItems(content, entry => entry.id === experimentGroup.id ? `<a href="#spaces" data-entry="${entry.id}">${icon(entry.type)}<span>${esc(entry.name)}</span></a>` : `<button data-open="${esc(entry.id)}">${icon(entry.type)}<span>${esc(entry.name)}</span></button>`)}</div>
+    </section>` : ''}`;
   document.body.classList.toggle('immersive', state.mode === 'immersive');
   restartOrbit();
 }
-function catalog(){main.innerHTML=heading('P02','所有功能，一个入口。','搜索名称、用途或路径。收藏常用功能，保留原有直接访问地址。')+`<input id="catalogSearch" class="wide-search" placeholder="搜索：生图、SSH、梦境、/home…" value="${esc(query)}" aria-label="搜索全部功能"><div class="chips">${D.groups.filter(g=>g!=='管理'||state.role==='admin').concat(['我的收藏']).map(g=>`<button data-filter="${g}" class="${filter===g?'active':''}">${g}</button>`).join('')}</div><p id="resultCount" class="fine"></p><div class="catalog-list" id="catalogResults"></div>`;catalogResults()}
+function catalog(){main.innerHTML=heading('P02','所有功能，一个入口。','搜索名称、用途或路径。收藏常用功能，保留原有直接访问地址。')+orderNotice()+`<input id="catalogSearch" class="wide-search" placeholder="搜索：生图、SSH、梦境、/home…" value="${esc(query)}" aria-label="搜索全部功能"><div class="chips">${D.groups.filter(g=>g!=='管理'||state.role==='admin').concat(['我的收藏']).map(g=>`<button data-filter="${g}" class="${filter===g?'active':''}">${g}</button>`).join('')}</div><div class="list-toolbar"><p id="resultCount" class="fine"></p><div>${sortToggle()}</div></div>${sorting ? '<p class="sort-hint">拖动卡片或使用上移、下移调整顺序。</p>' : ''}<div class="catalog-list" id="catalogResults" data-sort-list></div>`;catalogResults()}
 function catalogResults(){const entries = filter === '全部' && !query.trim() ? E.filter(entry => !isExperiment(entry)) : E;
-  const arr = filterEntries(entries, { role: state.role, query, group: filter, favorites: state.favs });$('#resultCount').textContent=`${arr.length} 个匹配入口`;$('#catalogResults').innerHTML=arr.map(e=>`<article class="catalog-card"><button class="fav ${state.favs.includes(e.id)?'on':''}" aria-label="${state.favs.includes(e.id)?'取消收藏':'收藏'}${e.name}" data-fav="${e.id}">${icon('star')}</button><span class="symbol">${icon(e.type)}</span><h3>${e.name}</h3><p>${e.description}</p><div class="catalog-bottom"><span class="badge">${e.access}</span><button data-open="${e.id}">打开 ↗</button></div><p class="mono fine">${esc(e.route)}</p></article>`).join('')||'<div class="empty"><h3>没有找到匹配功能</h3><p>试试“生图”“音乐”或清除筛选。</p><button data-reset-search>清除筛选</button></div>'}
+  const arr = filterEntries(entries, { role: state.role, query, group: filter, favorites: state.favs });$('#resultCount').textContent=`${arr.length} 个匹配入口`;$('#catalogResults').innerHTML=sortedItems(arr,e=>`<article class="catalog-card"><button class="fav ${state.favs.includes(e.id)?'on':''}" aria-label="${state.favs.includes(e.id)?'取消收藏':'收藏'}${e.name}" data-fav="${e.id}">${icon('star')}</button><span class="symbol">${icon(e.type)}</span><h3>${e.name}</h3><p>${e.description}</p><div class="catalog-bottom"><span class="badge">${e.access}</span><button data-open="${e.id}">打开 ↗</button></div><p class="mono fine">${esc(e.route)}</p></article>`)||'<div class="empty"><h3>没有找到匹配功能</h3><p>试试“生图”“音乐”或清除筛选。</p><button data-reset-search>清除筛选</button></div>'}
 function spaces() {
   main.innerHTML = heading('P08', '网页实验', '交互场景、小游戏与网页原型。')
-    + `<div class="space-grid">${E.filter(isExperiment).map(spaceCard).join('')}</div>`;
+    + orderNotice() + `<div class="list-toolbar"><div>${sortToggle()}</div></div>${sorting ? '<p class="sort-hint">拖动卡片或使用上移、下移调整顺序。</p>' : ''}<div class="space-grid" data-sort-list>${sortedItems(E.filter(isExperiment), spaceCard)}</div>`;
 }
 function space(t){const e=get(t);if(!e){go('spaces');return}main.innerHTML=heading('P08',e.name,e.description)+`<div class="space-card large-space"><div class="space-art">${art(t)}</div></div><div class="section two-col"><div class="panel"><h2>把这扇门，留在手边。</h2><p class="prompt-note">这张封面是视觉示意。打开现有页面后体验真实三维场景。</p><div class="row-actions">${ext(e,'进入现有空间 ↗')}<button data-fav="${e.id}">${state.favs.includes(e.id)?'已收藏':'收藏空间'}</button><a href="${isExperiment(e) ? '#spaces' : '#hub'}">${isExperiment(e) ? '返回网页实验' : '返回主页'}</a></div></div><div class="panel"><h3>继续探索</h3><p class="prompt-note">从此处切换世界。各场景保留原有视角、动效与性能控制。</p>${t==='dreams'?'<div class="subroutes">'+Array.from({length:8},(_,i)=>`<a href="/dreams/0${i+1}/" >梦境 0${i+1} ↗</a>`).join('')+'</div>':''}<p class="fine">${['meow','swarmera'].includes(t)?'商品、购物清单、社区草稿与意向预约为本地体验，不代表真实交易或在线社区。':'支持原有独立路由；新导航不覆盖当前空间页面。'}</p></div></div>`}
 function search(){dialog('<h2>下一站，去哪里？</h2><input id="globalSearch" class="wide-search" placeholder="搜索功能、空间或路径" aria-label="快捷搜索"><div id="searchResults" class="modal-results"></div><p class="fine">↑ ↓ 选择 · Enter 打开 · Esc 关闭</p>');searchResults('')}
-function searchResults(q){$('#searchResults').innerHTML=filterEntries(E,{role:state.role,query:q}).slice(0,12).map(e=>`<button data-open="${e.id}" data-search-result><span class="accent">${icon(e.type)}</span>${e.name}<small>${e.group}</small></button>`).join('')||'<p class="empty">没有结果，试试其他关键词。</p>'}
+function searchResults(q){$('#searchResults').innerHTML=sortEntries(filterEntries(E,{role:state.role,query:q}),siteOrder(orderEntries,serverOrder)).slice(0,12).map(e=>`<button data-open="${e.id}" data-search-result><span class="accent">${icon(e.type)}</span>${e.name}<small>${e.group}</small></button>`).join('')||'<p class="empty">没有结果，试试其他关键词。</p>'}
 
 
 function settings() {
@@ -196,7 +203,7 @@ function render() {
   const preview = v.startsWith('space-') ? get(v.slice(6)) : null;
   const spaceEntry = preview && (isExperiment(preview) || preview.id === 'S09') ? preview : null;
   const navView = preview && isExperiment(preview) ? 'spaces' : v;
-  $('#railNav').innerHTML = [['hub','⌂','主页'],['catalog','⊞','功能'],['studio','✳','创作'],['spaces','◉','网页实验'],['tasks','◷','任务'],['assets','▧','作品'],['settings','⚙','我的'],...(state.role === 'admin' ? [['admin','⊡','管理']] : [])].map(([r,i,n]) => `<a href="${r === 'studio' ? '/ai/' : r === 'admin' ? '/admin/' : '#' + r}" class="${navView === r ? 'active' : ''}" ${navView === r ? 'aria-current="page"' : ''} aria-label="${n}">${icon(r)}<span>${n}</span></a>`).join('');
+  $('#railNav').innerHTML = [['hub','主页'],['catalog','功能'],['spaces','网页实验']].map(([r,n]) => `<a href="#${r}" class="${navView === r ? 'active' : ''}" ${navView === r ? 'aria-current="page"' : ''} aria-label="${n}">${icon(r)}<span>${n}</span></a>`).join('');
   $$('.mobile-nav a').forEach(a => { a.classList.toggle('active', a.hash === '#' + navView); if (a.hash === '#' + navView) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   $('#accountStatus').innerHTML = !checked ? '正在确认账号…' : sessionError ? '账号连接暂不可用' : state.user ? `<span data-strgo-user-content>${esc(state.user.username)}</span> · <span>${state.role === 'admin' ? '管理员' : '创作成员'}</span>` : '访客 · 登录后继续创作';
   $('#profile').textContent = state.user?.username?.[0]?.toUpperCase() || 'S';
@@ -205,6 +212,46 @@ function render() {
   else if (v === 'studio' || v === 'admin') location.assign(v === 'studio' ? '/ai/' : '/admin/');
   else ({hub, catalog, spaces, settings}[v] || hub)();
   document.title = `STRGO · ${D.screens.find(s => s[2] === v)?.[1] || spaceEntry?.name || '统一主页'}`;
+}
+
+async function loadOrder() {
+  const serial = ++orderSerial;
+  try {
+    const result = await requestJSON('/api/image/hub/order');
+    if (serial !== orderSerial || sorting) return;
+    if (!Array.isArray(result.order) || !Number.isSafeInteger(result.revision) || result.revision < 0) throw new Error('Invalid order');
+    serverOrder = result.order; orderRevision = result.revision; orderError = false;
+  } catch {
+    if (serial !== orderSerial || sorting) return;
+    serverOrder = []; orderRevision = null; orderError = true;
+  }
+  if (['hub', 'catalog', 'spaces'].includes(view())) render();
+}
+
+async function saveOrder() {
+  if (!sorting || savingOrder || state.role !== 'admin' || orderRevision === null) return;
+  const pending = [...draftOrder], revision = orderRevision;
+  savingOrder = true; render();
+  try {
+    const result = await requestJSON('/api/image/admin/hub-order', { method: 'PUT', body: { order: pending, revision }, csrf: state.csrf });
+    serverOrder = result.order; orderRevision = result.revision; orderError = false; sorting = false;
+    toast('排序已保存，所有访客均可见。');
+  } catch (error) {
+    if (error.status === 409) {
+      sorting = false;
+      await loadOrder();
+      toast('排序已被其他管理员更新，请重新加载后再调整。');
+    } else {
+      // A lost response may still mean the server committed the change.
+      try {
+        const current = await requestJSON('/api/image/hub/order');
+        if (current.revision === revision + 1 && JSON.stringify(current.order) === JSON.stringify(pending)) {
+          serverOrder = current.order; orderRevision = current.revision; orderError = false; sorting = false;
+          toast('排序已保存，所有访客均可见。');
+        } else toast(error.message || '保存失败，请重试。');
+      } catch { toast(error.message || '保存失败，请重试。'); }
+    }
+  } finally { savingOrder = false; render(); }
 }
 
 async function refreshSession() {
@@ -218,19 +265,37 @@ async function refreshSession() {
     if (serial !== sessionSerial) return;
     const previous = state.user?.id, next = session.user?.id;
     sessionError = ''; checked = true;
-    if (previous !== next) { collectionRequest?.abort(); collection = null; filter = '全部'; listSource = listState = 'all'; if (modal.open) modal.close(); }
+    if (previous !== next) { collectionRequest?.abort(); collection = null; sorting = false; filter = '全部'; listSource = listState = 'all'; if (modal.open) modal.close(); }
     state = { ...readPreferences(storage, next, E), user: session.user, csrf: session.csrf || '', role: session.user?.role || 'guest' };
     render();
   } catch (error) {
     if (serial !== sessionSerial) return;
     sessionError = error.name === 'TimeoutError' ? '账号服务连接超时。' : error.message; checked = true;
-    collectionRequest?.abort(); collection = null; state = { ...readPreferences(storage, null, E), user: null, csrf: '', role: 'guest' };
+    collectionRequest?.abort(); collection = null; sorting = false; state = { ...readPreferences(storage, null, E), user: null, csrf: '', role: 'guest' };
     if (modal.open) modal.close(); render();
   }
 }
 
 document.addEventListener('click', event => {
   const b = event.target.closest('button,[data-entry]'); if (!b) return;
+  if (sorting && (b.dataset.entry || b.dataset.open) && b.closest('[data-sort-item]')) { event.preventDefault(); return; }
+  if (b.id === 'themeToggle') window.STRGO_HUB_THEME?.toggle();
+  if (b.dataset.homeTab) { homeTab = b.dataset.homeTab; sorting = false; hub(); return; }
+  if (b.hasAttribute('data-reload-order')) { loadOrder(); return; }
+  if (b.hasAttribute('data-sort-toggle') && state.role === 'admin' && orderRevision !== null) { ++orderSerial; sorting = true; draftOrder = siteOrder(orderEntries, serverOrder); render(); return; }
+  if (b.hasAttribute('data-sort-cancel') && !savingOrder) { sorting = false; render(); loadOrder(); return; }
+  if (b.hasAttribute('data-sort-save')) { saveOrder(); return; }
+  if (b.dataset.move) {
+    const list = b.closest('[data-sort-list]');
+    const ids = [...list.querySelectorAll('[data-sort-item]')].map(item => item.dataset.sortItem);
+    const index = ids.indexOf(b.dataset.moveId), next = index + (b.dataset.move === 'up' ? -1 : 1);
+    if (index >= 0 && next >= 0 && next < ids.length) {
+      draftOrder = moveEntryOrder(orderEntries, draftOrder, ids[index], ids[next], next > index);
+      render();
+      $(`[data-sort-item="${ids[index]}"] .sort-controls button:not([disabled])`)?.focus();
+    }
+    return;
+  }
   if (b.dataset.entry) { const e = get(b.dataset.entry); if (e) remember(e); }
   if (b.hasAttribute('data-catalog-favorites')) { filter = '我的收藏'; query = ''; }
   if (b.dataset.go) go(b.dataset.go);
@@ -265,13 +330,33 @@ document.addEventListener('keydown', event => {
 });
 $('.skip').addEventListener('click', event => { event.preventDefault(); main.focus(); });
 modal.addEventListener('click', event => { if (event.target === modal) modal.close(); });
-window.addEventListener('hashchange', () => { if (redirectLegacyRoot()) return; listSource = listState = 'all'; render(); window.scrollTo(0,0); main.focus({preventScroll:true}); });
+window.addEventListener('hashchange', () => { if (redirectLegacyRoot()) return; sorting = false; listSource = listState = 'all'; render(); window.scrollTo(0,0); main.focus({preventScroll:true}); });
+main.addEventListener('dragstart', event => {
+  const item = event.target.closest('[data-sort-item]');
+  if (!sorting || !item) return;
+  draggedId = item.dataset.sortItem; item.classList.add('dragging');
+  event.dataTransfer?.setData('text/plain', draggedId);
+});
+main.addEventListener('dragover', event => {
+  const item = event.target.closest('[data-sort-item]');
+  if (sorting && draggedId && item && item.dataset.sortItem !== draggedId) event.preventDefault();
+});
+main.addEventListener('drop', event => {
+  const target = event.target.closest('[data-sort-item]');
+  const source = draggedId && $(`[data-sort-item="${draggedId}"]`);
+  if (!sorting || !source || !target || source.closest('[data-sort-list]') !== target.closest('[data-sort-list]')) return;
+  event.preventDefault();
+  const ids = [...target.closest('[data-sort-list]').querySelectorAll('[data-sort-item]')].map(item => item.dataset.sortItem);
+  draftOrder = moveEntryOrder(orderEntries, draftOrder, draggedId, target.dataset.sortItem, ids.indexOf(draggedId) < ids.indexOf(target.dataset.sortItem));
+  draggedId = null; render();
+});
+main.addEventListener('dragend', event => { draggedId = null; event.target.closest('[data-sort-item]')?.classList.remove('dragging'); });
 window.addEventListener('resize', restartOrbit);
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', restartOrbit);
 document.addEventListener('visibilitychange', () => {
   stopOrbit();
   if (document.hidden && ['tasks', 'assets'].includes(view())) { collectionRequest?.abort(); collection = null; main.replaceChildren(); }
-  if (!document.hidden) refreshSession();
+  if (!document.hidden) { refreshSession(); if (!sorting) loadOrder(); }
 });
 window.addEventListener('focus', () => { if (!document.hidden && ['tasks', 'assets'].includes(view())) refreshSession(); });
 window.addEventListener('pagehide', () => { stopOrbit(); collectionRequest?.abort(); collection = null; if (['tasks','assets'].includes(view())) main.replaceChildren(); });
@@ -283,4 +368,4 @@ function redirectLegacyRoot() {
   location.replace(D.classicRoute + location.hash);
   return true;
 }
-if (!redirectLegacyRoot()) { render(); refreshSession(); }
+if (!redirectLegacyRoot()) { render(); refreshSession(); loadOrder(); }

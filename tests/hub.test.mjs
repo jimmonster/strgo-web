@@ -2,7 +2,7 @@ import { icon } from '../src/shared/icons.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { sanitizePreferences, readPreferences, writePreferences, filterEntries, safeReturnPath, requestJSON, allowedAction } from '../src/hub/core.js';
+import { sanitizePreferences, readPreferences, writePreferences, filterEntries, sortEntries, siteOrder, moveEntryOrder, safeReturnPath, requestJSON, allowedAction } from '../src/hub/core.js';
 import { requestedJob } from '../src/image-playground/hub-links.js';
 import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
@@ -93,7 +93,7 @@ test('root hub opens its registered spaces and preserves classic root anchors', 
       set hash(value) { currentHash = value && !value.startsWith('#') ? '#' + value : value; },
       replace(value) { redirected = value; }, assign() {} };
     const context = vm.createContext({ window, document, EXPERIMENT_GROUP, location, esc, icon, readPreferences, writePreferences,
-      filterEntries, allowedAction, startOrbit:()=>()=>{}, art:()=>'', URLSearchParams, AbortController,
+      filterEntries, sortEntries, siteOrder, moveEntryOrder, allowedAction, startOrbit:()=>()=>{}, art:()=>'', URLSearchParams, AbortController,
       Date, setTimeout, clearTimeout, matchMedia:()=>({matches:false,addEventListener(){}}),
       requestJSON:()=>new Promise(()=>{}) });
     vm.runInContext(source, context);
@@ -152,10 +152,10 @@ test('account revalidation clears private UI and discards an old account respons
   const modal = document.querySelector('#modal'); modal.close = () => { modal.open = false; }; modal.showModal = () => { modal.open = true; };
   let currentUser = 'owner-one'; const requests = [];
   const source = (await readFile(new URL('../src/hub/app.js', import.meta.url), 'utf8')).replace(/^import .*$/gm, '');
-  const context = vm.createContext({ window, document, EXPERIMENT_GROUP, esc, icon, readPreferences, writePreferences, filterEntries, allowedAction,
+  const context = vm.createContext({ window, document, EXPERIMENT_GROUP, esc, icon, readPreferences, writePreferences, filterEntries, sortEntries, siteOrder, moveEntryOrder, allowedAction,
     startOrbit:()=>()=>{}, art:()=>'', URLSearchParams, AbortController, Date, setTimeout, clearTimeout,
     location:{pathname:'/hub/',hash:'#tasks'}, matchMedia:()=>({matches:false,addEventListener(){}}),
-    requestJSON: async (path) => path.endsWith('/session') ? {user:{id:currentUser,username:currentUser,role:'member'},csrf:'token'} : await new Promise(resolve=>requests.push(resolve)) });
+    requestJSON: async (path) => path.endsWith('/session') ? {user:{id:currentUser,username:currentUser,role:'member'},csrf:'token'} : path.endsWith('/hub/order') ? {order:[],revision:0} : await new Promise(resolve=>requests.push(resolve)) });
   const tick = async () => { for(let i=0;i<5;i++) await new Promise(resolve=>setImmediate(resolve)); };
   vm.runInContext(source,context); await tick();
   assert.equal(requests.length,1);

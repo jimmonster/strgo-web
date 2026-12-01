@@ -1,4 +1,4 @@
-import { EXPERIMENT_GROUP, escapeHTML as esc, filterEntries, requestJSON, readPreferences, writePreferences } from './catalog.js';
+import { EXPERIMENT_GROUP, escapeHTML as esc, filterEntries, sortEntries, siteOrder, requestJSON, readPreferences, writePreferences } from './catalog.js';
 import { icon } from './icons.js';
 import { getLocale, setLocale, setupI18n, translate as t } from './i18n.js';
 
@@ -73,12 +73,15 @@ class SiteNavigation extends HTMLElement {
     this.entries = []; this.role = 'guest'; this.input.value = ''; this.feedback.textContent = '';
     this.results.textContent = t('正在读取功能目录…'); this.dialog.showModal(); this.trigger.setAttribute('aria-expanded', 'true'); this.input.focus();
     try {
-      const [registry, session] = await Promise.all([
+      const [registry, session, order] = await Promise.all([
         fetch(new URL('registry.json', assets), { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]), cache: 'no-cache' }).then(response => { if (!response.ok) throw new Error(); return response.json(); }),
-        this.dataset.session === 'none' ? { user: null } : requestJSON('/api/image/session', { signal: controller.signal }).catch(() => ({ user: null }))
+        this.dataset.session === 'none' ? { user: null } : requestJSON('/api/image/session', { signal: controller.signal }).catch(() => ({ user: null })),
+        requestJSON('/api/image/hub/order', { signal: controller.signal }).catch(() => null)
       ]);
       if (controller.signal.aborted || !this.isConnected || !this.dialog.open) return;
       this.entries = registry.entries; this.role = session.user?.role || 'guest'; this.userId = session.user?.id;
+      this.order = siteOrder(registry.entries, Array.isArray(order?.order) ? order.order : []);
+      if (!order && this.dataset.session !== 'none') this.feedback.textContent = t('无法读取管理员排序，暂按默认顺序显示。');
       let storage; try { storage = localStorage; } catch { /* Read fallback is in the shared preference contract. */ }
       this.preferences = readPreferences(storage, this.userId, this.entries);
       const origin = registry.navigationOrigin || '';
@@ -91,7 +94,7 @@ class SiteNavigation extends HTMLElement {
     if (!this.preferences) return;
     const query = this.input.value;
     const entries = query.trim() ? this.entries : this.entries.filter(entry => entry.group !== EXPERIMENT_GROUP);
-    const matches = filterEntries(entries, { role: this.role, query });
+    const matches = sortEntries(filterEntries(entries, { role: this.role, query }), this.order);
     this.results.innerHTML = matches.map(entry => `<div class="result"><a href="${esc(entry.route)}" data-entry="${entry.id}" ${entry.id === 'C05' ? 'target="_blank" rel="noopener noreferrer"' : ''}>${icon(entry.type)}<span>${esc(t(entry.name))}<small>${esc(t(entry.group))}</small></span>${icon('arrow')}</a><button class="fav ${this.preferences.favs.includes(entry.id) ? 'on' : ''}" data-fav="${entry.id}" aria-pressed="${this.preferences.favs.includes(entry.id)}" aria-label="${esc(t(this.preferences.favs.includes(entry.id) ? '取消收藏' : '收藏'))}${esc(t(entry.name))}">${icon('star')}</button></div>`).join('') || `<p class="hint">${t('没有匹配结果，试试其他关键词。')}</p>`;
     if (!query.trim() && this.entries.some(entry => entry.group === EXPERIMENT_GROUP)) {
       const href = this.shadowRoot.querySelector('.footer a').href + '#spaces';
