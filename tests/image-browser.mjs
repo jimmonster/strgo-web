@@ -15,12 +15,32 @@ const savedJob = {
   images: [{ id: imageId, state: 'saved', favorite: false, error: '', url: asset, thumbnailUrl: asset + '/thumbnail', downloadUrl: asset + '?download=1' }],
 };
 const report = { status: 'running', mode: 'browser UI with mocked API; no model or remote storage requests', checks: [] };
+const viewportHeight = 920;
+const fitted = { scale: 1, x: 0, y: 0 };
+
+function previewTransform(page) {
+  return page.locator('#preview-image').evaluate(image => {
+    const transform = getComputedStyle(image).transform;
+    const matrix = new DOMMatrixReadOnly(transform === 'none' ? undefined : transform);
+    return { scale: matrix.a, x: matrix.e, y: matrix.f };
+  });
+}
+
+function waitForPreviewTransform(page, expected) {
+  return page.waitForFunction(({ scale, x, y }) => {
+    const transform = getComputedStyle(document.querySelector('#preview-image')).transform;
+    const matrix = new DOMMatrixReadOnly(transform === 'none' ? undefined : transform);
+    return Math.abs(matrix.a - scale) < 0.02 && Math.abs(matrix.e - x) < 0.02 && Math.abs(matrix.f - y) < 0.02;
+  }, expected);
+}
+
 await mkdir(directory, { recursive: true });
 let browser;
 try {
   browser = await chromium.launch({ executablePath: process.env.STRGO_CHROME || '/opt/google/chrome/chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
   for (const width of [320, 390, 768, 1440]) {
-    const context = await browser.newContext({ viewport: { width, height: 920 }, reducedMotion: 'reduce' });
+    const phone = width === 390;
+    const context = await browser.newContext({ viewport: { width, height: viewportHeight }, reducedMotion: 'reduce', isMobile: phone, hasTouch: phone });
     let loggedIn = false, submittedReference = null, submittedJob = null;
     let originalRequests = 0;
     const presets = [{ id: 'd'.repeat(32), title: '自然美颜', description: '保留真实皮肤纹理', prompt: '保持人物身份与自然光线。', sortOrder: 10, created: 1700000000, updated: 1700000000 }];
@@ -103,10 +123,77 @@ try {
     await page.locator('#preview-image').evaluate(image => image.decode());
     assert.equal(await page.locator('#preview-image').evaluate(image => image.naturalWidth), 1774);
     assert.equal(originalRequests, 1);
+    const fullViewport = { x: 0, y: 0, width, height: viewportHeight };
+    assert.deepEqual(await page.locator('#image-dialog').boundingBox(), fullViewport);
+    assert.deepEqual(await page.locator('#preview-viewport').boundingBox(), fullViewport);
+    assert.deepEqual(await previewTransform(page), fitted);
+    assert.equal(await page.locator('#preview-image').evaluate(image => getComputedStyle(image).objectFit), 'contain');
     assert.equal(await page.locator('#download-image').getAttribute('href'), asset + '?download=1');
+    assert.equal(await page.locator('#panorama-image').getAttribute('href'), `/360/?image=${imageId}`);
+    await page.screenshot({ path: directory + `${width}-fullscreen-preview.png` });
+    const details = page.locator('#preview-details summary');
+    await details.click();
+    assert.equal(await page.locator('#preview-prompt').isVisible(), true);
+    assert.equal(await page.locator('#preview-prompt').textContent(), savedJob.prompt);
+    await details.click();
+    if (width === 1440) {
+      const x = width / 2 + 120, y = viewportHeight / 2;
+      const scroll = await page.evaluate(() => window.scrollY);
+      await page.mouse.move(x, y);
+      await page.mouse.wheel(0, -300);
+      await page.waitForSelector('#preview-viewport.is-zoomed');
+      const zoomed = await previewTransform(page);
+      assert.ok(zoomed.scale > 1);
+      assert.ok(Math.abs(zoomed.x + 120 * (zoomed.scale - 1)) < 0.02, 'wheel zoom stays under the cursor');
+      await page.mouse.down();
+      await page.mouse.move(x + 70, y + 12, { steps: 3 });
+      await page.mouse.up();
+      const panned = await previewTransform(page);
+      assert.equal(panned.scale, zoomed.scale);
+      assert.ok(Math.abs(panned.x - zoomed.x - 70) < 0.02);
+      assert.ok(Math.abs(panned.y - zoomed.y - 12) < 0.02);
+      assert.equal(await page.evaluate(() => window.scrollY), scroll);
+      await page.mouse.wheel(0, 300);
+      await page.waitForSelector('#preview-viewport:not(.is-zoomed)');
+      assert.deepEqual(await previewTransform(page), fitted);
+      await page.mouse.wheel(0, -300);
+      await page.waitForSelector('#preview-viewport.is-zoomed');
+      report.checks.push({ name: 'wheel zoom anchors at cursor, mouse drags the image and the page stays still', width, status: 'passed' });
+    }
+    if (phone) {
+      const cdp = await context.newCDPSession(page);
+      const x = width / 2, y = viewportHeight / 2;
+      const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+      const fingers = (spread, dx = 0, dy = 0) => [
+        { id: 1, x: x - spread + dx, y: y + dy },
+        { id: 2, x: x + spread + dx, y: y + dy },
+      ];
+      await touch('touchStart', fingers(16));
+      await touch('touchMove', fingers(93));
+      const scale = 93 / 16;
+      await waitForPreviewTransform(page, { scale, x: 0, y: 0 });
+      await touch('touchMove', fingers(93, 35, 40));
+      await waitForPreviewTransform(page, { scale, x: 35, y: 40 });
+      await touch('touchEnd', []);
+      await touch('touchStart', [{ id: 1, x, y }]);
+      await touch('touchMove', [{ id: 1, x: x + 20, y: y + 25 }]);
+      await touch('touchEnd', []);
+      await waitForPreviewTransform(page, { scale, x: 55, y: 65 });
+      assert.equal(await page.evaluate(() => window.visualViewport.scale), 1);
+      await cdp.detach();
+      report.checks.push({ name: 'pinch zoom and one- or two-finger dragging stay within the full-screen preview', width, status: 'passed' });
+    }
     await page.locator('#close-image').click();
     await page.waitForFunction(() => !document.querySelector('#preview-image').hasAttribute('src'));
-    report.checks.push({ name: 'results and library load thumbnails, opening loads the original', width, status: 'passed' });
+    if (width === 1440 || phone) {
+      await page.locator('[data-view=create]').click();
+      await page.locator('#current-output .image-open').click();
+      await page.locator('#image-dialog').waitFor();
+      assert.deepEqual(await previewTransform(page), fitted);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#image-dialog').open && !document.querySelector('#preview-image').hasAttribute('src'));
+    }
+    report.checks.push({ name: 'results and library load thumbnails, full-screen preview loads the original', width, status: 'passed' });
     await page.locator('[data-view=inspirations]').click();
     await page.locator('.edit-preset').waitFor({ state: 'visible' });
     await page.locator('#new-preset').click();

@@ -86,7 +86,21 @@
       </section>
     </section>
   </main>
-  <dialog id="image-dialog"><div class="dialog-toolbar"><h2>作品预览</h2><button id="close-image" class="icon-button" aria-label="关闭预览" title="关闭预览" data-icon="x"></button></div><img id="preview-image" alt=""><p id="preview-prompt"></p><div class="dialog-actions"><button id="reuse-prompt" class="secondary"><span data-icon="rotate-ccw"></span>再次创作</button><a id="panorama-image" class="secondary" href="/360/">360° 浏览</a><a id="download-image" class="primary"><span data-icon="download"></span>下载原图</a></div></dialog>
+  <dialog id="image-dialog" aria-label="作品预览">
+    <div id="preview-viewport" tabindex="0"><img id="preview-image" alt="" draggable="false" data-strgo-user-content></div>
+    <button id="close-image" class="icon-button" type="button" aria-label="关闭预览" title="关闭预览" data-icon="x" autofocus></button>
+    <div class="preview-footer">
+      <details id="preview-details">
+        <summary>画面描述</summary>
+        <p id="preview-prompt"></p>
+      </details>
+      <div class="dialog-actions">
+        <button id="reuse-prompt" class="secondary" type="button"><span data-icon="rotate-ccw"></span>再次创作</button>
+        <a id="panorama-image" class="secondary" href="/360/">360° 浏览</a>
+        <a id="download-image" class="primary"><span data-icon="download"></span>下载原图</a>
+      </div>
+    </div>
+  </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <noscript>请启用 JavaScript 以使用账号和生图功能。</noscript>
 </body>

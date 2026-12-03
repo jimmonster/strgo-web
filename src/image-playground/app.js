@@ -1,9 +1,13 @@
 import { requestedJob, panoramaPath, panoramaDraft } from './hub-links.js';
 import { icons } from './icons.js';
+import { bindPreviewGestures } from './preview-gestures.js';
 import { compressReferenceImage } from './reference-image.js';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
+const previewDialog = $('#image-dialog');
+const previewImage = $('#preview-image');
+const resetPreviewView = bindPreviewGestures($('#preview-viewport'), previewImage);
 const MAX_IMAGE_SIDE = 3840;
 const MAX_IMAGE_PIXELS = 8_294_400;
 const CUSTOM_SIZE_ERROR = '自定义宽、高需为正整数，单边最多 3840 像素，总像素不超过 8,294,400。';
@@ -80,14 +84,13 @@ function lock() {
   presetState.items = []; presetState.request++; cancelPresetEdit();
   $('#new-preset').hidden = true; renderPresetInspirations(); renderPresetManagement();
   message('#presets-message', ''); message('#preset-load-message', ''); $('#preset-search').value = '';
-  state.preview = null; state.requestId = null;
+  state.requestId = null;
   clearTimeout(state.poll);
   $('#workspace').hidden = true; $('#auth-view').hidden = false; $('#logout').hidden = true;
   $('#account-name').textContent = ''; $('#api-key').value = ''; $('#password').value = '';
   $('#endpoint').value = ''; $('#model').value = ''; $('#invite-code').textContent = ''; $('#invite-result').hidden = true;
   $('#old-password').value = ''; $('#new-password').value = '';
-  $('#image-dialog').close(); $('#preview-image').removeAttribute('src');
-  $('#panorama-image').removeAttribute('href');
+  closeImagePreview();
   $('#current-output').replaceChildren(); $('#library-list').replaceChildren();
 }
 function setConfig(config) {
@@ -214,15 +217,31 @@ function dateText(seconds) {
   return new Date(seconds * 1000).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 function openImage(image, job) {
+  clearImagePreview();
   state.preview = { image, job };
-  $('#preview-image').src = image.url; $('#preview-image').alt = job.prompt;
+  previewImage.src = image.url;
+  previewImage.alt = job.prompt;
   $('#preview-prompt').textContent = job.prompt;
   $('#download-image').href = image.downloadUrl;
   $('#download-image').setAttribute('download', 'strgo-' + image.id);
   const panorama = panoramaPath(image.id);
   $('#panorama-image').hidden = !panorama;
   if (panorama) $('#panorama-image').href = panorama;
-  $('#image-dialog').showModal();
+  previewDialog.showModal();
+}
+function clearImagePreview() {
+  state.preview = null;
+  resetPreviewView();
+  previewImage.removeAttribute('src');
+  previewImage.alt = '';
+  $('#preview-prompt').textContent = '';
+  $('#preview-details').removeAttribute('open');
+  $('#download-image').removeAttribute('href');
+  $('#panorama-image').removeAttribute('href');
+}
+function closeImagePreview() {
+  previewDialog.close();
+  clearImagePreview();
 }
 function renderImage(image, job) {
   const own = job.userId === state.user?.id;
@@ -276,10 +295,7 @@ function renderImage(image, job) {
           if (state.current === id) state.current = null;
         }
       }
-      if (state.preview?.image.id === image.id) {
-        $('#image-dialog').close(); $('#preview-image').removeAttribute('src');
-        $('#download-image').removeAttribute('href'); state.preview = null;
-      }
+      if (state.preview?.image.id === image.id) closeImagePreview();
       card.remove(); renderCurrent();
       toastFixed(result.cleanupPending ? '作品已移除，存储恢复后会自动清理文件。' : '作品已删除。');
       await refreshCurrent();
@@ -726,20 +742,16 @@ $('#load-more-inspirations').addEventListener('click', () => refreshInspirations
 let searchTimer;
 $('#search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => refreshLibrary().catch(error => toast(error.message)), 300); });
 $('#favorite-filter').addEventListener('click', () => { state.favoriteOnly = !state.favoriteOnly; $('#favorite-filter').setAttribute('aria-pressed', String(state.favoriteOnly)); refreshLibrary().catch(error => toast(error.message)); });
-$('#close-image').addEventListener('click', () => $('#image-dialog').close());
-$('#image-dialog').addEventListener('close', () => {
-  if ($('#image-dialog').open) return;
-  $('#preview-image').removeAttribute('src');
-  $('#download-image').removeAttribute('href');
-  state.preview = null;
+$('#close-image').addEventListener('click', closeImagePreview);
+previewDialog.addEventListener('close', () => {
+  if (!previewDialog.open && state.preview) clearImagePreview();
 });
-$('#image-dialog').addEventListener('click', event => { if (event.target === $('#image-dialog')) { const box = event.target.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) event.target.close(); } });
 $('#reuse-prompt').addEventListener('click', () => {
   if (!state.preview) return;
   $('#prompt').value = state.preview.job.prompt; $('#prompt').dispatchEvent(new Event('input'));
   selectSize(state.preview.job.size);
   $('#quality').value = state.preview.job.quality; $('#count').value = String(state.preview.job.count);
-  $('#image-dialog').close(); showView('create'); $('#prompt').focus();
+  closeImagePreview(); showView('create'); $('#prompt').focus();
 });
 window.addEventListener('hashchange', () => { const view = location.hash.slice(1); if (['create', 'library', 'inspirations', 'settings'].includes(view)) showView(view); });
 window.addEventListener('pagehide', () => { clearTimeout(state.poll); clearTimeout(searchTimer); clearTimeout(toastTimer); clearTimeout(quotaTimer); });

@@ -6,12 +6,14 @@ import { randomUUID } from 'node:crypto';
 import { parseHTML } from 'linkedom';
 import { icons } from '../src/image-playground/icons.js';
 import { requestedJob, panoramaPath, panoramaDraft } from '../src/image-playground/hub-links.js';
+import { bindPreviewGestures } from '../src/image-playground/preview-gestures.js';
 import { servePreview } from '../scripts/preview.mjs';
 
 const html = readFileSync(new URL('../dist/image-playground/index.html', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../src/image-playground/app.js', import.meta.url), 'utf8')
   .replace("import { requestedJob, panoramaPath, panoramaDraft } from './hub-links.js';", '')
   .replace("import { icons } from './icons.js';", '')
+  .replace("import { bindPreviewGestures } from './preview-gestures.js';", '')
   .replace("import { compressReferenceImage } from './reference-image.js';", '');
 const tick = async () => { for (let i = 0; i < 6; i++) await new Promise(resolve => setImmediate(resolve)); };
 const presetFixtures = [
@@ -39,7 +41,7 @@ async function environment({ search = '', loggedIn = false, role = 'admin', stor
     readAsDataURL(file) { this.result = `data:${file.type};base64,UE5HLXRlc3Q=`; this.onload(); }
   }
   const sandbox = {
-    window, document, icons, requestedJob, panoramaPath, panoramaDraft, URLSearchParams, AbortController, Event: dom.Event, FileReader: TestFileReader, crypto: { randomUUID }, location, compressReferenceImage: compress,
+    window, document, icons, requestedJob, panoramaPath, panoramaDraft, bindPreviewGestures, URLSearchParams, AbortController, Event: dom.Event, FileReader: TestFileReader, crypto: { randomUUID }, location, compressReferenceImage: compress,
     history: { replaceState(_, __, hash) { location.hash = hash; } },
     navigator: { clipboard: { async writeText(value) { writes.push(value); } } },
     setTimeout(callback) { timers.set(++timerId, callback); return timerId; }, clearTimeout(id) { timers.delete(id); },
