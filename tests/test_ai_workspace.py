@@ -147,6 +147,37 @@ class AIWorkspaceTests(unittest.TestCase):
             fn()
         self.assertEqual(caught.exception.code, code)
 
+    def test_quick_chat_requires_admin_and_csrf_and_never_persists_key(self):
+        config = {'endpoint': 'https://example.test/v1/', 'api_key': 'secret-fixture-value'}
+        with patch('image_service.ai_quick_chat.request_json') as upstream:
+            self.problem('ADMIN_REQUIRED', lambda: self.call('POST', '/quick-chat/models', config))
+            self.problem('CSRF_INVALID', lambda: self.call('POST', '/quick-chat/models', config, self.owner, extra={'X-CSRF-Token': 'invalid'}))
+            upstream.assert_not_called()
+            upstream.return_value = {'data': [None, {'id': 'beta'}, {'id': 'alpha'}, {'id': 'beta'}, {'id': config['api_key']}]}
+            self.assertEqual(self.call('POST', '/quick-chat/models', config, self.owner), {'models': ['alpha', 'beta']})
+            self.assertEqual(upstream.call_args.args[1], '/models')
+            upstream.return_value = {'choices': [{'message': {'content': 'hello ' + config['api_key']}}]}
+            body = {**config, 'model': 'alpha', 'messages': [{'role': 'user', 'content': 'hello'}]}
+            self.assertEqual(self.call('POST', '/quick-chat/reply', body, self.owner), {'content': 'hello [已隐藏]'})
+            self.assertEqual(upstream.call_args.args[1:], ('/chat/completions', {'model': 'alpha', 'messages': body['messages'], 'stream': False, 'max_tokens': 2048}))
+            self.problem('QUICK_CHAT_HISTORY', lambda: self.call('POST', '/quick-chat/reply', {**body, 'messages': [{'role': 'system', 'content': 'test'}]}, self.owner))
+            self.assertEqual(upstream.call_count, 2)
+        with self.store.connect() as db:
+            self.assertFalse(db.execute('SELECT 1 FROM ai_tasks').fetchone())
+            self.assertFalse(db.execute('SELECT 1 FROM ai_conversations').fetchone())
+            self.assertTrue(all(config['api_key'] not in line for line in db.iterdump()))
+
+    def test_quick_chat_rejects_non_public_targets_and_does_not_retry_post(self):
+        config = {'endpoint': 'https://127.0.0.1', 'api_key': 'secret-fixture-value'}
+        with self.assertRaises(Problem):
+            self.call('POST', '/quick-chat/models', config, self.owner)
+        from image_service.ai_providers import UnknownOutcome
+        with patch('image_service.ai_quick_chat.request_json', side_effect=UnknownOutcome) as upstream:
+            body = {**config, 'endpoint': 'https://example.test', 'model': 'alpha', 'messages': [{'role': 'user', 'content': 'hi'}]}
+            self.problem('QUICK_CHAT_TIMEOUT', lambda: self.call('POST', '/quick-chat/reply', body, self.owner))
+            upstream.assert_called_once()
+            self.assertEqual(upstream.call_args.args[1], '/v1/chat/completions')
+
     def test_explicit_chat_retry_preserves_owner_conversation_and_idempotency(self):
         original = self.chat()
         self.call('POST', '/tasks/' + original['id'] + '/cancel', {})

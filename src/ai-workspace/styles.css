@@ -3102,3 +3102,19 @@ dialog label {
     transition: none !important;
   }
 }
+
+.quick-chat { width: min(100%, 54rem); margin-inline: auto; min-width: 0; }
+.quick-chat header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; margin-bottom: 1rem; }
+.quick-chat h1 { margin: 0; font-size: clamp(1.4rem, 4vw, 2rem); }
+.quick-chat header p { color: var(--strgo-text-muted); margin: .35rem 0 0; }
+.quick-chat form { display: grid; gap: .8rem; min-width: 0; }
+.quick-chat [hidden] { display: none !important; }
+.quick-chat :is(input, textarea) { min-width: 0; width: 100%; }
+.quick-chat .button-row { flex-wrap: wrap; }
+.quick-chat .quick-status { margin: 0; overflow-wrap: anywhere; }
+.quick-chat .quick-status:empty { display: none; }
+.quick-controls { justify-content: space-between; align-items: center; }
+.quick-model { overflow-wrap: anywhere; }
+.quick-messages { max-height: min(55vh, 36rem); overflow: auto; overscroll-behavior: contain; margin: .85rem 0; }
+.quick-messages article { padding: .75rem; margin: .3rem 0; border: 1px solid var(--strgo-border); border-radius: .6rem; }
+.quick-messages article p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0 0; }

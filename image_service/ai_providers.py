@@ -1,4 +1,4 @@
-"""Bounded, pinned transports. Adapters never accept browser supplied credentials."""
+"""Bounded, pinned transports. Only the administrator quick-chat adapter accepts ephemeral credentials."""
 import http.client
 import io
 import ipaddress
@@ -67,6 +67,10 @@ def response(config, path, body=None, timeout=180):
         upstream = connection.getresponse()
         if upstream.status >= 500 or upstream.status in (408, 429):
             raise UnknownOutcome('上游暂不可用，正在核对请求结果。')
+        if config.get('quick_chat') and upstream.status in (401, 403, 404):
+            detail = ('接口拒绝访问，请检查密钥、模型权限和服务商地区限制。' if upstream.status in (401, 403)
+                      else '接口路径不存在，请检查 API 地址是否包含正确版本或前缀。')
+            fail(502, 'QUICK_CHAT_PROVIDER_' + str(upstream.status), detail)
         if not 200 <= upstream.status < 300:
             fail(502, 'PROVIDER_REJECTED', '模型服务拒绝了请求，请检查模型配置和账号权限。')
         yield upstream

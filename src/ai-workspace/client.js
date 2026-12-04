@@ -16,8 +16,8 @@ export class APIError extends Error {
 
 export class AIClient extends EventTarget {
   constructor() { super(); this.csrf = ''; this.session = null; }
-  async request(path, { method = 'GET', body, key, signal } = {}) {
-    const timeout = AbortSignal.timeout(20000);
+  async request(path, { method = 'GET', body, key, signal, timeoutMs = 20000 } = {}) {
+    const timeout = AbortSignal.timeout(timeoutMs);
     const response = await fetch(API + path, { method, credentials: 'same-origin', signal: signal ? AbortSignal.any([signal, timeout]) : timeout, headers: {
       ...(method === 'GET' ? {} : { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrf }),
       ...(key ? { 'Idempotency-Key': key } : {})

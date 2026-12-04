@@ -61,6 +61,42 @@ try {
   await page.fill('#search-chats', '历史对话 100'); await page.waitForFunction(() => document.querySelectorAll('.history-row').length === 1);
   await page.locator('strgo-assistant textarea').fill('请写一句温暖的开场白'); await page.locator('strgo-assistant button.send').click();
   await page.waitForFunction(() => document.querySelector('strgo-assistant').shadowRoot.textContent.includes('可以用钢琴与弦乐'));
+  await page.setViewportSize({ width: 375, height: 820 });
+  let discoveries = 0, replies = 0;
+  await page.route('**/api/ai/v1/quick-chat/models', async route => {
+    const body = route.request().postDataJSON();
+    assert.equal(body.endpoint, 'https://public.example.test/v1');
+    assert.equal(body.api_key, 'synthetic-browser-key');
+    discoveries++;
+    await route.fulfill({ json: { data: { models: ['text-preview'] } } });
+  });
+  await page.route('**/api/ai/v1/quick-chat/reply', async route => {
+    const body = route.request().postDataJSON();
+    assert.equal(body.model, 'text-preview');
+    assert.equal(body.messages.length, replies === 0 ? 1 : 3);
+    replies++;
+    await route.fulfill({ json: { data: { content: '<b>fixture response</b>' } } });
+  });
+  await page.goto(origin + '/ai/chat/?connection=api');
+  await page.fill('#quick-connect [name=endpoint]', 'https://public.example.test/v1');
+  await page.fill('#quick-connect [name=api_key]', 'synthetic-browser-key');
+  await page.waitForFunction(() => document.querySelector('#quick-connect [name=model]').value === 'text-preview');
+  assert.equal(discoveries, 1);
+  await page.click('#quick-connect button[type=submit]');
+  assert.equal(await page.locator('#quick-connect [name=api_key]').inputValue(), '');
+  for (const content of ['hello', 'again']) {
+    await page.fill('#quick-compose textarea', content);
+    await page.click('#quick-compose button[type=submit]');
+    await page.waitForFunction(() => document.querySelector('#quick-compose textarea').value === '');
+  }
+  assert.equal(replies, 2);
+  assert.equal(await page.locator('.quick-messages b').count(), 0);
+  assert.match(await page.locator('.quick-messages').innerText(), /<b>fixture response<.b>/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+  assert.equal(await page.evaluate(() => Object.values(localStorage).concat(Object.values(sessionStorage)).some(value => value.includes('synthetic-browser-key'))), false);
+  await page.click('.quick-reset');
+  assert.equal(await page.locator('#quick-connect [name=api_key]').inputValue(), '');
+  assert.equal(await page.locator('.quick-messages article').count(), 0);
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of ['/ai/', '/ai/music/', '/ai/chat/', '/ai/assets/', '/ai/tasks/', '/ai/settings/', '/admin/ai/']) {

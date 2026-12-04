@@ -2,6 +2,7 @@ import { safeReturnPath } from '/hub/core.js';
 import '/shared/site-navigation.js';
 import { AIClient, escapeHTML as esc, modelLabel, stateLabel, costLabel, terminalStates, uuid7 } from './client.js';
 import './assistant.js';
+import { renderQuickChat } from './quick-chat.js';
 import { PagedList } from './pagination.js';
 
 const $ = selector => document.querySelector(selector), client = new AIClient();
@@ -145,7 +146,14 @@ async function loadMusic() {
 
 async function chatPage() {
   $('#main').classList.add('chat-main');
-  $('#main').innerHTML = `<div class="chat-layout"><aside class="history"><button id="new-chat" class="primary full">${icon('plus')} 新建对话</button><div class="search-field"><span>⌕</span><input id="search-chats" type="search" placeholder="搜索对话" aria-label="搜索对话"></div><p class="eyebrow">我的对话</p><div id="conversation-list"></div><div class="history-foot">${icon('lock')} 对话独立保存<br>明确选择后，才会带入其他模块。</div></aside><section class="chat-content"><strgo-assistant></strgo-assistant></section></div>`;
+  const query = new URLSearchParams(location.search);
+  const canConnect = state.session?.user?.role === 'admin';
+  if (canConnect && !query.has('conversation') && (query.get('connection') === 'api' ||
+      (!query.has('connection') && !state.models.some(model => model.kind === 'chat' && model.available)))) {
+    renderQuickChat($('#main'), client, handleError);
+    return;
+  }
+  $('#main').innerHTML = `<div class="chat-layout"><aside class="history"><button id="new-chat" class="primary full">${icon('plus')} 新建对话</button>${canConnect ? '<a class="secondary full" href="/ai/chat/?connection=api" data-strgo-ui-copy>直连 API 对话</a>' : ''}<div class="search-field"><span>⌕</span><input id="search-chats" type="search" placeholder="搜索对话" aria-label="搜索对话"></div><p class="eyebrow">我的对话</p><div id="conversation-list"></div><div class="history-foot">${icon('lock')} 对话独立保存<br>明确选择后，才会带入其他模块。</div></aside><section class="chat-content"><strgo-assistant></strgo-assistant></section></div>`;
   const component = $('strgo-assistant');
   await component.configure({ client, fullPage: true, conversationId: new URLSearchParams(location.search).get('conversation') || undefined });
   async function historyList(more = false) {

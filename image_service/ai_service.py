@@ -17,6 +17,7 @@ import threading
 import time
 from urllib.parse import parse_qs, quote, urlsplit
 
+from . import ai_quick_chat
 from .ai_providers import MAX_AUDIO, Providers, UnknownOutcome, inspect_audio, validate_base
 from .ai_schema import DEFAULT_MODELS, SCHEMA
 from .ai_security import AIProblem, check_key, day_key, fail, fingerprint, music_fields, new_totp_secret, packed, text, uid, verify_totp
@@ -94,6 +95,8 @@ class AIService:
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix='ai')
         self.health_pool = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix='ai-health')
         self.health_inflight = set()
+        self.quick_chat_slots = threading.BoundedSemaphore(4)
+        self.quick_chat_users = set()
         with self.store.connect() as db:
             db.executescript(SCHEMA)
             from .local_studio import reserve_existing
@@ -479,6 +482,21 @@ class AIService:
         if method != 'GET' and not secrets.compare_digest(headers.get('x-csrf-token', ''), user['csrf']):
             fail(403, 'CSRF_INVALID', '登录校验已失效，请刷新页面。')
         self.store.rate_limit('ai-api:' + user['id'], 240, 60)
+        if path in ('/quick-chat/models', '/quick-chat/reply') and method == 'POST':
+            with self.store.connect() as db:
+                self.require_admin(db, user)
+            self.store.rate_limit('ai-quick-chat:' + user['id'], 30, 60)
+            with self.lock:
+                if user['id'] in self.quick_chat_users or not self.quick_chat_slots.acquire(blocking=False):
+                    fail(429, 'QUICK_CHAT_BUSY', '已有请求正在处理，请稍后再试。')
+                self.quick_chat_users.add(user['id'])
+            try:
+                value = ai_quick_chat.run(path, payload)
+            finally:
+                with self.lock:
+                    self.quick_chat_users.remove(user['id'])
+                    self.quick_chat_slots.release()
+            return 200, {'data': value, 'request_id': request_id}, {}
         if path == '/admin/mfa/verify' and method == 'POST':
             self.store.rate_limit('ai-mfa:' + user['id'], 6, 300)
         check = re.fullmatch(r'/admin/models/([a-z0-9-]{1,64})/check', path)
