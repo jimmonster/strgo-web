@@ -17,7 +17,7 @@ export const english = {
   "返回网页实验": "Back to web experiments",
   "开始创作 ↗": "Start creating ↗",
   '全部':'All','主页':'Home','首页':'Home','功能':'Features','全部功能':'All features','创作':'Create','空间':'Spaces','任务':'Tasks','作品':'Assets','我的':'Account','管理':'Admin',
-  '创作工具':'Creative tools','沉浸空间':'Immersive spaces','社区内容':'Community','我的工作区':'My workspace','我的收藏':'Favorites',
+  '结果待核实，请先刷新列表。':'The result is uncertain. Refresh the list before trying again.','刷新列表':'Refresh list', '管理员工具':'Administration tools', '创作工具':'Creative tools','沉浸空间':'Immersive spaces','社区内容':'Community','我的工作区':'My workspace','我的收藏':'Favorites',
   'AI 生图':'AI image studio','AI 对话':'AI chat','AI 音乐':'AI music','终端':'Terminal','创作概览':'Creative overview','阳光卧室':'Sunlit room','个人卧室':'Sunlit room','舞蹈舞台':'Dance stage','星际穿越':'Interstellar','梦境花园':'Dream garden','多维几何宇宙':'Polyverse','粉色猫咪天堂':'Meow','猫咪天堂':'Meow','虫族狂潮':'Swarmera','银河归档':'Galactic archive','交流社区':'Community','精选作品':'Selected work','创作记录':'Updates','关于 STRGO':'About STRGO','交互实验':'Interactive lab','联系作者':'Contact','我的作品':'My assets','任务中心':'Task center','账号与权限':'Account and permissions','账号登录':'Sign in','全站管理':'Site administration','经典主页':'Classic home','统一主页':'Hub','AI 模型与权限':'AI models and access',
   '需登录':'Sign-in required','按授权使用':'Access required','管理员 · 独立登录':'Admin · separate sign-in','已有页面':'Available','公开体验':'Public experience','本地体验':'Local experience','公开浏览':'Public','内容待补':'Content coming soon','已有入口':'Available','管理员':'Administrator','创作成员':'Creator','保留原入口':'Original page','管理员 · 需二次验证':'Admin · verification required',
   '提示词、参考图、灵感库与私人作品。':'Prompts, reference images, inspiration and private creations.',

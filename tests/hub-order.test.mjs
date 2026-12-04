@@ -67,7 +67,7 @@ test('only an administrator can edit and explicitly save the site-wide order', a
   assert.deepEqual(admin.ids('.tool-grid').slice(2), untouched);
   assert.deepEqual([...admin.document.querySelectorAll('.home-links')].map(group => [...group.querySelectorAll('[data-sort-item]')].map(item => item.dataset.sortItem)), otherGroups, 'moving one feature does not reorder other groups');
   admin.click('[data-move-id="G01"][data-move="down"]');
-  assert.deepEqual([...admin.document.querySelectorAll('.home-links')][1].querySelectorAll('[data-sort-item]')[1].dataset.sortItem, 'G01');
+  assert.deepEqual([...admin.document.querySelectorAll('.home-links')].at(-1).querySelectorAll('[data-sort-item]')[1].dataset.sortItem, 'G01');
   assert.equal(admin.writes.length, 0, 'changes remain a draft until saved');
   admin.click('[data-sort-save]'); await tick();
   assert.equal(admin.writes.length, 1);

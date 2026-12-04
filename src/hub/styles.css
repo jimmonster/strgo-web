@@ -162,3 +162,18 @@ html[data-hub-theme="light"] td {border-color:var(--strgo-border)}
   html[data-hub-theme="light"] .mobile-nav a {color:var(--strgo-muted)}
   html[data-hub-theme="light"] .mobile-nav a.active {color:var(--strgo-accent)}
 }
+
+/* Task-first portal: keep management out of the ordinary workspace. */
+.home-management {margin-top:12px;border:1px solid var(--strgo-border);border-radius:12px;background:var(--strgo-surface)}
+.home-management summary {cursor:pointer;padding:12px 15px;min-height:44px;color:var(--strgo-muted)}
+.home-management summary:focus-visible {outline:2px solid var(--strgo-accent);outline-offset:2px;border-radius:10px}
+.home-management .home-links {padding:0 12px 12px}
+.home-links small {display:block;font-size:12px;color:var(--strgo-muted)}
+.home-links .workspace-login {display:flex;align-items:center;gap:11px;min-height:54px;padding:12px 15px;border:1px solid var(--strgo-border);border-radius:10px;color:var(--strgo-accent);background:var(--strgo-surface)}
+.modal-results .search-item-name {min-width:0;overflow-wrap:anywhere}
+.modal-results small {color:var(--strgo-muted);text-align:end}
+.confirm-actions {margin-top:18px}
+#actionFeedback:empty {display:none}
+#actionFeedback {margin-top:10px}
+#modal .danger-confirm {color:#fff;background:#9f2c32;border-color:#9f2c32}
+#modal .danger-confirm:hover {background:#7e2028;border-color:#7e2028}

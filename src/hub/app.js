@@ -10,6 +10,8 @@ let storage;
 try { storage = window.localStorage; } catch { /* Private browsing can disable storage. */ }
 const $ = selector => document.querySelector(selector), $$ = selector => [...document.querySelectorAll(selector)];
 const main = $('#main'), modal = $('#modal');
+const searchTrigger = $('#searchOpen');
+searchTrigger.querySelector('kbd').textContent = /Mac|iPhone|iPad/i.test(window.navigator?.platform || '') ? '⌘ K' : 'Ctrl K';
 const get = id => E.find(e => e.id === id || e.type === id);
 const isExperiment = entry => entry.group === EXPERIMENT_GROUP;
 const pageDefault = location.pathname.startsWith('/ai/tasks') ? 'tasks' : location.pathname.startsWith('/ai/assets') ? 'assets' : 'hub';
@@ -27,7 +29,25 @@ function persist() {
   catch { toast('此浏览器无法保存偏好，本次操作仍可继续。'); }
 }
 function toast(text) { $('#toast').textContent = window.strgoI18n?.translate(text) || text; $('#toast').classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => $('#toast').classList.remove('show'), 4000); }
-function dialog(html) { $('#modalBody').innerHTML = html; if (!modal.open) modal.showModal(); $('#modalBody').querySelector('input,button,a')?.focus(); }
+let dialogReturnFocus, actionPending = false, actionRefresh = '';
+function dialog(html, focus = 'input,button,a') {
+  if (!modal.open) dialogReturnFocus = document.activeElement;
+  $('#modalBody').innerHTML = html;
+  if (!modal.open) modal.showModal();
+  $('#modalBody').querySelector(focus)?.focus();
+}
+modal.addEventListener('close', () => {
+  if (modal.open) return;
+  if (dialogReturnFocus?.isConnected) dialogReturnFocus.focus();
+  if (actionRefresh) {
+    const kind = actionRefresh;
+    actionRefresh = '';
+    if (view() === kind) loadCollection(kind);
+  }
+});
+modal.addEventListener('cancel', event => {
+  if (actionPending) event.preventDefault();
+});
 function go(name) { if (view() === name) render(); else location.hash = name; }
 function remember(e) { state.recent = [e.id, ...state.recent.filter(id => id !== e.id)].slice(0, 8); persist(); }
 function heading(id, title, subtitle) { return `<div class="page-heading"><div><h1>${title}</h1><p>${subtitle}</p></div></div>`; }
@@ -72,7 +92,9 @@ function hub() {
   const mainTools = ['C01', 'C02', 'C03', 'C07', 'C04', 'S09', 'N01'].map(get).filter(Boolean);
   const entries = homeTab === 'favorites' ? homeShortcuts(state.favs) : homeTab === 'recent' ? homeShortcuts(state.recent) : mainTools;
   const content = [experimentGroup, ...['N02', 'N03', 'N04', 'N05', 'N06'].map(get).filter(Boolean)];
-  const workspace = ['C06', 'U02', 'U01', 'U03', 'U04', 'C05', 'A01', 'A02'].map(get).filter(entry => entry && available(entry));
+  const workspace = (state.user ? ['U02', 'U01', 'C06', 'U03'] : ['C06']).map(get).filter(Boolean);
+  const management = state.role === 'admin' ? ['C05', 'A01', 'A02'].map(get).filter(Boolean) : [];
+  const quickLink = e => `<a data-entry="${esc(e.id)}" href="${esc(e.route)}" ${e.id === 'C05' ? 'target="_blank" rel="noopener noreferrer"' : ''}>${icon(e.type)}<span>${esc(e.name)}${e.group === '管理' ? `<small>${esc(e.access)}</small>` : ''}</span></a>`;
   main.innerHTML = `
     <section class="hero home-hero">
       <div class="orbit" aria-hidden="true"><canvas id="orbital"></canvas></div>
@@ -93,7 +115,8 @@ function hub() {
     ${homeTab === 'common' ? `
     <section class="section">
       <div class="section-head"><h2>我的工作区</h2></div>
-      <div class="home-links" data-sort-list>${sortedItems(workspace, entry => `<button data-open="${esc(entry.id)}">${icon(entry.type)}<span>${esc(entry.name)}</span></button>`)}</div>
+      <div class="home-links" data-sort-list>${sortedItems(workspace, quickLink)}${checked && !sessionError && !state.user ? `<a class="workspace-login" href="${esc(loginLink())}">${icon('login')}<span>登录 STRGO</span></a>` : ''}</div>
+      ${management.length ? `<details class="home-management" ${sorting ? 'open' : ''}><summary>管理员工具</summary><div class="home-links" data-sort-list>${sortedItems(management, quickLink)}</div></details>` : ''}
     </section>
     <section class="section">
       <div class="section-head"><h2>社区内容</h2></div>
@@ -110,8 +133,25 @@ function spaces() {
     + orderNotice() + `<div class="list-toolbar"><div>${sortToggle()}</div></div>${sorting ? '<p class="sort-hint">拖动卡片或使用上移、下移调整顺序。</p>' : ''}<div class="space-grid" data-sort-list>${sortedItems(E.filter(isExperiment), spaceCard)}</div>`;
 }
 function space(t){const e=get(t);if(!e){go('spaces');return}main.innerHTML=heading('P08',e.name,e.description)+`<div class="space-card large-space"><div class="space-art">${art(t)}</div></div><div class="section two-col"><div class="panel"><h2>把这扇门，留在手边。</h2><p class="prompt-note">这张封面是视觉示意。打开现有页面后体验真实三维场景。</p><div class="row-actions">${ext(e,'进入现有空间 ↗')}<button data-fav="${e.id}">${state.favs.includes(e.id)?'已收藏':'收藏空间'}</button><a href="${isExperiment(e) ? '#spaces' : '#hub'}">${isExperiment(e) ? '返回网页实验' : '返回主页'}</a></div></div><div class="panel"><h3>继续探索</h3><p class="prompt-note">从此处切换世界。各场景保留原有视角、动效与性能控制。</p>${t==='dreams'?'<div class="subroutes">'+Array.from({length:8},(_,i)=>`<a href="/dreams/0${i+1}/" >梦境 0${i+1} ↗</a>`).join('')+'</div>':''}<p class="fine">${['meow','swarmera'].includes(t)?'商品、购物清单、社区草稿与意向预约为本地体验，不代表真实交易或在线社区。':'支持原有独立路由；新导航不覆盖当前空间页面。'}</p></div></div>`}
-function search(){dialog('<h2>下一站，去哪里？</h2><input id="globalSearch" class="wide-search" placeholder="搜索功能、空间或路径" aria-label="快捷搜索"><div id="searchResults" class="modal-results"></div><p class="fine">↑ ↓ 选择 · Enter 打开 · Esc 关闭</p>');searchResults('')}
-function searchResults(q){$('#searchResults').innerHTML=sortEntries(filterEntries(E,{role:state.role,query:q}),siteOrder(orderEntries,serverOrder)).slice(0,12).map(e=>`<button data-open="${e.id}" data-search-result><span class="accent">${icon(e.type)}</span>${e.name}<small>${e.group}</small></button>`).join('')||'<p class="empty">没有结果，试试其他关键词。</p>'}
+function search(){dialog('<h2 id="dialogTitle">下一站，去哪里？</h2><input id="globalSearch" class="wide-search" placeholder="搜索功能、空间或路径" aria-label="快捷搜索"><div id="searchResults" class="modal-results"></div><p class="fine">↑ ↓ 选择 · Enter 打开 · Esc 关闭</p>');searchResults('')}
+function searchResults(q) {
+  q = q.normalize('NFKC').trim();
+  const list = filterEntries(E, {role: state.role, query: q}).filter(e => e.id !== 'U04' || !state.user);
+  const ordered = sortEntries(list, siteOrder(orderEntries, serverOrder));
+  const quick = [...new Set([...state.recent, ...state.favs, 'C01', 'S09', 'C07', 'N01', 'C04', 'C02', 'C03'])];
+  const needle = q.toLocaleLowerCase();
+  const text = value => (value || '').normalize('NFKC').toLocaleLowerCase();
+  const route = value => text(value).replace(/\/$/, '');
+  function rank(e) {
+    const names = [e.name, e.en, window.strgoI18n?.translate(e.name)].map(text);
+    if (q.startsWith('/') && route(e.route) === route(q)) return 0;
+    if (names.includes(needle)) return 1;
+    if (names.some(name => name.startsWith(needle))) return 2;
+    return 3;
+  }
+  const results = q ? ordered.sort((a,b) => rank(a) - rank(b)) : quick.map(id => ordered.find(e => e.id === id)).filter(Boolean);
+  $('#searchResults').innerHTML = results.slice(0,12).map(e => `<button data-open="${esc(e.id)}" data-search-result><span class="accent">${icon(e.type)}</span><span class="search-item-name">${esc(e.name)}</span><small>${esc(e.access)}</small></button>`).join('') || '<p class="empty">没有结果，试试其他关键词。</p>';
+}
 
 
 function settings() {
@@ -158,8 +198,8 @@ async function loadCollection(kind, cursor = '') {
     collection = data;
     $('#sourceNotice').innerHTML = data.sources.filter(s => s.status !== 'ok').map(s => `<div class="notice">${sourceNames[s.id]}：${s.status === 'permission_required' ? '尚未授权或授权已到期。<a href="/ai/settings/">查看权限 ↗</a>' : '暂时读取失败，其他来源仍可查看。请稍后刷新。'}</div>`).join('');
     if (!data.items.length) container.innerHTML = `<section class="panel empty"><h2>${data.partial ? '部分来源暂时不可用' : listSource !== 'all' || listState !== 'all' ? '没有符合筛选的记录' : '从一次创作开始。'}</h2><p>${data.partial ? '当前结果不代表完整作品或任务列表。' : '新建创作或切换筛选后再来查看。'}</p><a class="primary" href="/ai/">进入创作空间 ↗</a></section>`;
-    else if (kind === 'tasks') container.innerHTML = `<div class="task-summary"><div class="panel"><small>本页进行中</small><h2>${data.items.filter(i => ['queued','running','saving','cancelling'].includes(i.status)).length}</h2></div><div class="panel"><small>本页需要处理</small><h2>${data.items.filter(i => ['save_failed','unknown','failed','partial','interrupted'].includes(i.status)).length}</h2></div><div class="panel"><small>当前页记录</small><h2>${data.items.length}</h2></div></div><section class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>创作任务</th><th>来源</th><th>状态</th><th>创建时间</th><th>处理</th></tr></thead><tbody>${data.items.map(item => `<tr><td><strong data-strgo-user-content>${esc(item.title || '未命名创作')}</strong><small>${esc(item.id)}</small></td><td>${sourceNames[item.source]}</td><td><span class="badge">${esc(item.status_label)}</span>${item.error ? `<p class="fine" data-strgo-user-content>${esc(item.error)}</p>` : ''}</td><td>${date(item.created)}</td><td><a href="${esc(item.href)}">查看原任务 ↗</a>${item.actions.filter(a => allowedAction(a, item)).map(a => `<button data-action-key="${item.key}" data-action-type="${a.type}">${a.label}</button>`).join('')}</td></tr>`).join('')}</tbody></table></div></section>`;
-    else container.innerHTML = `<div class="asset-grid">${data.items.map(item => `<article class="space-card asset-item">${item.source === 'image' ? `<a href="${esc(item.preview_url)}" target="_blank" rel="noopener"><img class="asset-cover" src="${esc(item.preview_url)}" loading="lazy" alt="${esc(item.title || '我的图像')}"></a>` : `<div class="music-art">≋<span>PRIVATE AUDIO</span></div>`}<div class="asset-body"><span class="badge">${sourceNames[item.source]} · ${esc(item.status_label)}</span><h3 data-strgo-user-content>${esc(item.title || '未命名作品')}</h3><p class="fine">${date(item.created)} · 仅自己可见${item.expires_at ? '<br>保留至 ' + date(item.expires_at) : ''}</p>${item.source === 'music' ? `<audio controls preload="none" src="${esc(item.preview_url)}" aria-label="播放 ${esc(item.title)}"></audio>` : ''}<div class="asset-actions"><a href="${esc(item.download_url)}" download>下载</a><a href="${esc(item.reuse_href)}">${item.source === 'image' ? '复用参数' : '打开音乐草稿'} ↗</a>${item.actions.filter(a => allowedAction(a, item)).map(a => `<button data-action-key="${item.key}" data-action-type="${a.type}">${a.label}</button>`).join('')}</div></div></article>`).join('')}</div>`;
+    else if (kind === 'tasks') container.innerHTML = `<div class="task-summary"><div class="panel"><small>本页进行中</small><h2>${data.items.filter(i => ['queued','running','saving','cancelling'].includes(i.status)).length}</h2></div><div class="panel"><small>本页需要处理</small><h2>${data.items.filter(i => ['save_failed','unknown','failed','partial','interrupted'].includes(i.status)).length}</h2></div><div class="panel"><small>当前页记录</small><h2>${data.items.length}</h2></div></div><section class="panel table-panel"><div class="table-scroll"><table><thead><tr><th>创作任务</th><th>来源</th><th>状态</th><th>创建时间</th><th>处理</th></tr></thead><tbody>${data.items.map(item => `<tr><td><strong data-strgo-user-content>${esc(item.title || '未命名创作')}</strong><small>${esc(item.id)}</small></td><td>${sourceNames[item.source]}</td><td><span class="badge">${esc(item.status_label)}</span>${item.error ? `<p class="fine" data-strgo-user-content>${esc(item.error)}</p>` : ''}</td><td>${date(item.created)}</td><td><a href="${esc(item.href)}">查看原任务 ↗</a>${item.actions.filter(a => allowedAction(a, item)).map(a => `<button data-action-key="${esc(item.key)}" data-action-type="${esc(a.type)}">${esc(a.label)}</button>`).join('')}</td></tr>`).join('')}</tbody></table></div></section>`;
+    else container.innerHTML = `<div class="asset-grid">${data.items.map(item => `<article class="space-card asset-item">${item.source === 'image' ? `<a href="${esc(item.preview_url)}" target="_blank" rel="noopener"><img class="asset-cover" src="${esc(item.preview_url)}" loading="lazy" alt="${esc(item.title || '我的图像')}"></a>` : `<div class="music-art">≋<span>PRIVATE AUDIO</span></div>`}<div class="asset-body"><span class="badge">${sourceNames[item.source]} · ${esc(item.status_label)}</span><h3 data-strgo-user-content>${esc(item.title || '未命名作品')}</h3><p class="fine">${date(item.created)} · 仅自己可见${item.expires_at ? '<br>保留至 ' + date(item.expires_at) : ''}</p>${item.source === 'music' ? `<audio controls preload="none" src="${esc(item.preview_url)}" aria-label="播放 ${esc(item.title)}"></audio>` : ''}<div class="asset-actions"><a href="${esc(item.download_url)}" download>下载</a><a href="${esc(item.reuse_href)}">${item.source === 'image' ? '复用参数' : '打开音乐草稿'} ↗</a>${item.actions.filter(a => allowedAction(a, item)).map(a => `<button data-action-key="${esc(item.key)}" data-action-type="${esc(a.type)}">${esc(a.label)}</button>`).join('')}</div></div></article>`).join('')}</div>`;
     $('#pagination').innerHTML = `<div class="row-actions">${cursor ? '<button id="firstPage">返回最新</button>' : ''}${data.next_cursor ? '<button id="nextPage">下一页 →</button>' : ''}</div>`;
   } catch (error) {
     if (controller.signal.aborted || view() !== kind || state.user?.id !== owner) return;
@@ -170,7 +210,7 @@ async function loadCollection(kind, cursor = '') {
 
 async function confirmAction(key, type) {
   const item = collection?.items.find(i => i.key === key), action = item?.actions.find(a => a.type === type);
-  if (!item || !allowedAction(action, item)) return;
+  if (actionPending || actionRefresh || !state.user || !item || !allowedAction(action, item)) return;
   const owner = state.user.id, kind = view();
   const copy = {
     retry_save: ['重试保存现有结果', '只同步已生成的图片，不会再次调用模型。'],
@@ -178,22 +218,54 @@ async function confirmAction(key, type) {
     delete_asset: ['删除这件作品？', '将删除私有作品文件。此操作不能撤销，已消耗的生成额度不会返还。'],
     reuse_music: ['使用原始参数创建音乐草稿', '将复制这次任务的原始参数；编辑并确认生成后才会调用模型。']
   }[type];
-  dialog(`<h2>${copy[0]}</h2><p>${copy[1]}</p><button id="confirmAction" class="primary">确认${action.label}</button>`);
-  $('#confirmAction').onclick = async event => {
-    event.target.disabled = true;
+  const warning = type === 'delete_asset';
+  dialog(`<h2 id="dialogTitle">${copy[0]}</h2>${item.title ? `<p><strong data-strgo-user-content>${esc(item.title)}</strong></p>` : ''}<p>${copy[1]}</p><div class="row-actions confirm-actions"><button type="button" id="dismissConfirm">返回</button><button type="button" id="confirmAction" class="${warning ? 'danger-confirm' : 'primary'}">确认${esc(action.label)}</button></div><p id="actionFeedback" role="alert"></p>`, '#dismissConfirm');
+  const dismiss = $('#dismissConfirm'), submit = $('#confirmAction'), feedback = $('#actionFeedback');
+  const close = modal.querySelector('.close');
+  const current = () => modal.open && submit.isConnected && view() === kind && state.user?.id === owner;
+  dismiss.onclick = () => modal.close();
+  submit.onclick = async () => {
+    if (actionPending || !current()) return;
+    actionPending = true;
+    submit.disabled = dismiss.disabled = close.disabled = true;
+    modal.setAttribute('aria-busy', 'true');
+    feedback.textContent = '';
+    let mutationSent = false, uncertain = false;
     try {
-      // Revalidate identity immediately before the original module mutation.
       const session = await requestJSON('/api/image/session');
       if (session.user?.id !== owner) { modal.close(); await refreshSession(); toast('账号已变化，请重新选择任务。'); return; }
+      if (!current()) return;
       if (type === 'reuse_music') {
         const task = await requestJSON(action.endpoint);
+        if (!current()) return;
         if (!task.parameters) throw new Error('原始参数已超过保留期限，无法复用。');
-        const draft = await requestJSON('/api/ai/v1/forms', { method: 'POST', body: { kind: 'music', fields: task.parameters }, csrf: session.csrf });
+        mutationSent = true;
+        const draft = await requestJSON('/api/ai/v1/forms', {method:'POST', body:{kind:'music', fields:task.parameters}, csrf:session.csrf});
         modal.close(); location.assign('/ai/music/?form=' + encodeURIComponent(draft.id)); return;
       }
-      await requestJSON(action.endpoint, { method: type === 'delete_asset' ? 'DELETE' : 'POST', body: {}, csrf: session.csrf });
-      modal.close(); toast('请求已提交，正在读取最终状态。'); await loadCollection(kind);
-    } catch (error) { event.target.disabled = false; toast(error.message); }
+      mutationSent = true;
+      await requestJSON(action.endpoint, {method:type === 'delete_asset' ? 'DELETE' : 'POST', body:{}, csrf:session.csrf});
+      modal.close(); toast('请求已提交，正在读取最终状态。');
+      if (view() === kind && state.user?.id === owner) await loadCollection(kind);
+    } catch (error) {
+      uncertain = mutationSent && (!error.status || error.status >= 500);
+      if (current()) {
+        feedback.textContent = error.message;
+        if (uncertain) {
+          const note = document.createElement('p');
+          note.textContent = window.strgoI18n?.translate('结果待核实，请先刷新列表。') || '结果待核实，请先刷新列表。';
+          feedback.append(note);
+          dismiss.textContent = window.strgoI18n?.translate('刷新列表') || '刷新列表';
+          actionRefresh = kind;
+        }
+      }
+    } finally {
+      actionPending = false;
+      modal.removeAttribute('aria-busy');
+      submit.disabled = uncertain;
+      dismiss.disabled = close.disabled = false;
+      if (current()) dismiss.focus();
+    }
   };
 }
 
@@ -308,7 +380,7 @@ document.addEventListener('click', event => {
   if (b.id === 'searchOpen') search();
   if (b.id === 'profile') go('settings');
   if (b.id === 'clearRecent') { state.recent = []; persist(); toast('已清空当前账号的本机访问记录'); }
-  if (b.classList.contains('close')) modal.close();
+  if (b.classList.contains('close') && !actionPending) modal.close();
   if (b.hasAttribute('data-refresh-session')) refreshSession();
   if (b.id === 'refreshList' || b.id === 'firstPage') loadCollection(view());
   if (b.id === 'nextPage' && collection?.next_cursor) loadCollection(view(), collection.next_cursor);
@@ -322,14 +394,19 @@ document.addEventListener('change', event => {
   if (id === 'listSource' || id === 'listState') { if (id === 'listSource') listSource = value; else listState = value; loadCollection(view()); }
 });
 document.addEventListener('keydown', event => {
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); modal.open ? modal.close() : search(); }
+  if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    if (modal.open && !$('#globalSearch')) return;
+    event.preventDefault();
+    modal.open ? modal.close() : search();
+  }
   if (!modal.open || !$('#globalSearch')) return;
   const results = $$('[data-search-result]'), current = results.indexOf(document.activeElement);
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); const index = current < 0 ? (event.key === 'ArrowDown' ? 0 : results.length - 1) : (current + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length; results[index]?.focus(); }
   if (event.key === 'Enter' && document.activeElement.id === 'globalSearch') { event.preventDefault(); results[0]?.click(); }
 });
 $('.skip').addEventListener('click', event => { event.preventDefault(); main.focus(); });
-modal.addEventListener('click', event => { if (event.target === modal) modal.close(); });
+modal.addEventListener('click', event => { if (event.target === modal && !actionPending) modal.close(); });
 window.addEventListener('hashchange', () => { if (redirectLegacyRoot()) return; sorting = false; listSource = listState = 'all'; render(); window.scrollTo(0,0); main.focus({preventScroll:true}); });
 main.addEventListener('dragstart', event => {
   const item = event.target.closest('[data-sort-item]');
