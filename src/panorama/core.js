@@ -21,6 +21,16 @@ export function pinchView(view, previousDistance, distance) {
   return normalizeView({ ...view, fov: distance > 0 && previousDistance > 0 ? view.fov * previousDistance / distance : view.fov });
 }
 
+// Keep perspective edges from stretching excessively in wide fullscreen or near the poles.
+export function panoramaCameraFov(view, aspect) {
+  const angle = Math.abs(view.pitch);
+  const blend = clamp((angle - 45) / 35, 0, 1);
+  const polar = blend * blend * (3 - 2 * blend);
+  const horizontal = 116 - 26 * polar;
+  const horizontalToVertical = 2 * Math.atan(Math.tan(horizontal * Math.PI / 360) / Math.max(.05, aspect)) * 180 / Math.PI;
+  return Math.min(view.fov, 100 - 42 * polar, horizontalToVertical);
+}
+
 export function viewDirection(view) {
   const yaw = view.yaw * Math.PI / 180, pitch = view.pitch * Math.PI / 180;
   return [-Math.cos(pitch) * Math.cos(yaw), Math.sin(pitch), Math.cos(pitch) * Math.sin(yaw)];

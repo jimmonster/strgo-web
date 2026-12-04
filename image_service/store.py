@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 
-from .presets import DEFAULT_PRESETS, DEFAULT_PANORAMA_PRESETS
+from .presets import DEFAULT_PRESETS, DEFAULT_PANORAMA_PRESETS, LEGACY_PANORAMA_PRESET
 from .local_studio import SCHEMA as LOCAL_STUDIO_SCHEMA
 from .panorama_tours import SCHEMA as PANORAMA_TOURS_SCHEMA
 from .security import Problem
@@ -122,6 +122,12 @@ class Store:
                                    (uuid.uuid4().hex, preset['title'], preset['description'], preset['prompt'], (index + 1) * 10, now, now))
                     # Keep this marker even when admins remove every preset.
                     db.execute('INSERT INTO meta VALUES(?,?)', (marker, '1'))
+            # Upgrade only the untouched shipped template; preserve custom or deleted presets.
+            legacy, revised = LEGACY_PANORAMA_PRESET, DEFAULT_PANORAMA_PRESETS[0]
+            db.execute('UPDATE panorama_presets SET description=?,prompt=?,updated=MAX(updated+1,?) WHERE title=? AND description=? AND prompt=? AND updated=created',
+                       (revised['description'], revised['prompt'], int(time.time()),
+                        legacy['title'], legacy['description'], legacy['prompt']))
+
 
     @contextlib.contextmanager
     def connect(self):

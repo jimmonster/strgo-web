@@ -40,6 +40,7 @@ export function setupGeneration({ saveResult, showGallery }) {
     $('#generate-panorama').disabled = !user || active || (!pending && (!templatesReady || !selected || !session.config?.hasKey || !session.storageReady || session.generationQuota?.remaining === 0));
     $('#generate-panorama').textContent = t(posting || running(job) ? '生成中…' : pending ? '重试提交' : '生成并保存');
     $('#panorama-scene').disabled = frozen;
+    $('#panorama-size').disabled = frozen;
     $('#panorama-scene').placeholder = t('例如：阳光下的校园广场，四周是教学楼、树木和喷泉。');
     $('#save-panorama-preset').disabled = saving;
     panel.setAttribute('aria-busy', String(posting || polling));
@@ -155,11 +156,13 @@ export function setupGeneration({ saveResult, showGallery }) {
       if (image && !applied) {
         try {
           const scene = submittedScene || String(job.prompt || '');
-          await saveResult({ kind: 'ai', generated: true, assetId: image.id, owner: session.user.id,
+          const dimensions = await saveResult({ kind: 'ai', generated: true, assetId: image.id, owner: session.user.id,
             name: scene.split('\n')[0].trim().slice(0, 80) || t('未命名作品'), content: scene.slice(0, 5000) }, controller.signal);
           if (ticket !== epoch || document.hidden) return;
           applied = true;
-          status('全景已加入预览列表。');
+          const different = dimensions && /^\d+x\d+$/.test(job.size || '') &&
+            job.size !== `${dimensions.width}x${dimensions.height}`;
+          status(different ? '全景已保存，但接口返回的尺寸与请求不同。' : '全景已加入预览列表。');
         } catch (error) {
           if (ticket === epoch) failure(error, '全景已生成，保存到列表失败，请刷新状态重试。');
           return;
@@ -187,12 +190,13 @@ export function setupGeneration({ saveResult, showGallery }) {
       if (!pending) {
         if (!session.config?.hasKey || !session.storageReady || session.generationQuota?.remaining === 0 || !templatesReady || !selected) throw new Error('请检查接口、模板、存储状态及剩余额度。');
         const scene = $('#panorama-scene').value.trim();
+        const size = $('#panorama-size').value === '2048x1024' ? '2048x1024' : '3840x1920';
         // Read the selected server revision at submission time, so an already
         // open page also uses an administrator's latest template changes.
         const latest = await api('/panorama-presets/' + selected.id);
         if (ticket !== epoch || document.hidden) return;
         selected = latest; presets = presets.map(item => item.id === latest.id ? latest : item); renderPresets();
-        pending = { prompt: panoramaPrompt(scene, latest.prompt), size: '2048x1024', quality: '', count: 1, requestId: crypto.randomUUID() };
+        pending = { prompt: panoramaPrompt(scene, latest.prompt), size, quality: '', count: 1, requestId: crypto.randomUUID() };
         submittedScene = scene;
         job = null; applied = false;
       }

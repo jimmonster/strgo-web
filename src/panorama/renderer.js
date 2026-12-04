@@ -1,5 +1,5 @@
 import * as THREE from '../assets/vendor/three.module.js';
-import { panoramaTextureLayout, viewDirection } from './core.js';
+import { panoramaCameraFov, panoramaTextureLayout, viewDirection } from './core.js';
 
 export function createPanoramaRenderer(container, onContextChange) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'low-power' });
@@ -14,16 +14,17 @@ export function createPanoramaRenderer(container, onContextChange) {
   geometry.scale(-1, 1, 1);
   const material = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   scene.add(new THREE.Mesh(geometry, material));
-  let frame = 0, disposed = false, lost = false;
+  let view = { fov: 75, pitch: 0 }, frame = 0, disposed = false, lost = false;
   const invalidate = () => {
     if (frame || disposed || lost || document.hidden) return;
     frame = requestAnimationFrame(() => { frame = 0; if (!disposed && !lost) renderer.render(scene, camera); });
   };
+  const setProjection = () => { camera.fov = panoramaCameraFov(view, camera.aspect); camera.updateProjectionMatrix(); };
   const resize = () => {
     const { width, height } = container.getBoundingClientRect();
     if (!width || !height) return;
     renderer.setSize(width, height, false);
-    camera.aspect = width / height; camera.updateProjectionMatrix(); invalidate();
+    camera.aspect = width / height; setProjection(); invalidate();
   };
   const contextLost = event => { event.preventDefault(); lost = true; cancelAnimationFrame(frame); frame = 0; onContextChange(false); };
   const contextRestored = () => { lost = false; if (material.map) material.map.needsUpdate = true; material.needsUpdate = true; resize(); onContextChange(true); };
@@ -32,7 +33,7 @@ export function createPanoramaRenderer(container, onContextChange) {
   container.append(canvas);
   const observer = new ResizeObserver(resize); observer.observe(container); resize();
   return {
-    setView(view) { camera.fov = view.fov; camera.updateProjectionMatrix(); camera.lookAt(...viewDirection(view)); invalidate(); },
+    setView(next) { view = next; setProjection(); camera.lookAt(...viewDirection(next)); invalidate(); },
     setImage(image) {
       const size = panoramaTextureLayout(image.naturalWidth, image.naturalHeight, Math.min(renderer.capabilities.maxTextureSize, 8192));
       let source = image;

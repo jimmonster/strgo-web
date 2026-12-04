@@ -51,6 +51,7 @@ export async function checkPanoramaHTTP({ browser, origin, directory }) {
     await card.locator('img').evaluate(img => img.decode());
     assert.equal(await card.locator('img').evaluate(img => img.naturalWidth),320);
     assert.equal(originalRequests.length,0);
+    await page.getByText('全景已保存，但接口返回的尺寸与请求不同。',{exact:true}).waitFor();
     await card.locator('.item-preview').click();
     await page.waitForFunction(()=>document.querySelector('#viewport').dataset.source==='ai' && document.querySelector('#viewport').getAttribute('aria-busy')==='false',{},{timeout:30000});
     assert.equal(originalRequests.length,1);
@@ -58,7 +59,7 @@ export async function checkPanoramaHTTP({ browser, origin, directory }) {
     assert.equal(await page.locator('#saved-items .saved-item').count(),1);
     const jobs=await (await member.request.get(origin+'/api/image/jobs')).json();
     assert.equal(jobs.jobs.length,1); assert.equal(jobs.jobs[0].status,'complete');
-    assert.ok(jobs.jobs[0].prompt.endsWith(template)); assert.equal(jobs.jobs[0].size,'2048x1024');
+    assert.ok(jobs.jobs[0].prompt.endsWith(template)); assert.equal(jobs.jobs[0].size,'3840x1920');
     // The viewer has fetched, decoded and rendered the actual authenticated image.
     assert.equal(await page.locator('#viewport canvas').isVisible(),true);
     await page.locator('#back-to-gallery').click();

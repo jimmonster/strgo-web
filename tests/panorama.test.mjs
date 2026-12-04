@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { DEFAULT_VIEW, normalizeView, dragView, pinchView, viewDirection, validateFile, validateDimensions, textureDimensions, panoramaTextureLayout, aspectRatio, requestedImage, assetPath, SelectionVersion } from '../src/panorama/core.js';
+import { DEFAULT_VIEW, normalizeView, dragView, pinchView, viewDirection, panoramaCameraFov, validateFile, validateDimensions, textureDimensions, panoramaTextureLayout, aspectRatio, requestedImage, assetPath, SelectionVersion } from '../src/panorama/core.js';
 import { panoramaDraft, panoramaPath } from '../src/image-playground/hub-links.js';
 import { panoramaCopy } from '../src/shared/panorama-copy.js';
 import { filterEntries } from '../src/shared/catalog.js';
@@ -135,4 +135,15 @@ test('panorama UI and catalog entries cover the five site languages', async () =
     const name=translate('360° 全景',locale);
     assert.ok(filterEntries(registry.entries,{query:name}).some(entry=>entry.id==='S09'));
   }
+});
+
+
+test('panorama perspective is narrower at both poles and on ultrawide screens', () => {
+  const fov = (pitch, aspect = 16/9) => panoramaCameraFov({ pitch, fov: 75 }, aspect);
+  assert.equal(fov(0), 75);
+  assert.ok(fov(60) < fov(45) && fov(80) < fov(60));
+  assert.equal(fov(80), fov(-80));
+  assert.ok(fov(0, 3) < fov(0));
+  assert.ok(fov(80, .5) <= 58);
+  assert.equal(panoramaCameraFov({pitch: 80, fov: 35}, 16/9), 35);
 });

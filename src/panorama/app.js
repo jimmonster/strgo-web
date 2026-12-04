@@ -57,6 +57,7 @@ setupGeneration({
     if (session.user?.id !== source.owner) throw new Error('账号已变化，请重新选择作品。');
     if (document.hidden) throw new DOMException('Aborted', 'AbortError');
     await savedItems.remember(source, { width, height, owner: source.owner }, signal);
+    return { width, height };
   },
   showGallery() { $('#items-heading').scrollIntoView({ block: 'start' }); $('#items-heading').focus({ preventScroll: true }); }
 });

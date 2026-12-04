@@ -58,7 +58,11 @@
         <div id="generation-workspace" hidden>
           <form id="panorama-generation-form">
             <label class="item-field" for="panorama-scene"><span>描述你的全景世界</span><textarea id="panorama-scene" rows="4" maxlength="4000" placeholder="例如：阳光下的校园广场，四周是教学楼、树木和喷泉。" required data-strgo-user-content></textarea></label>
-            <p class="fine">每次生成 1 张 2048 × 1024 图片，使用当前账号的模型和生图额度。</p>
+            <label class="item-field" for="panorama-size"><span>全景分辨率</span><select id="panorama-size">
+              <option value="3840x1920">3840 × 1920（高清）</option>
+              <option value="2048x1024">2048 × 1024（兼容）</option>
+            </select></label>
+            <p class="fine">默认请求原生高清。是否支持取决于生图接口；不支持可手动切换兼容尺寸。</p>
             <div class="generation-actions"><button type="submit" id="generate-panorama" class="primary" disabled>生成并保存</button><span id="panorama-quota" class="fine"></span></div>
           </form>
           <div class="generation-actions"><button type="button" id="refresh-panorama-job" hidden>刷新生成状态</button><button type="button" id="show-panorama-gallery" hidden>查看预览列表</button></div>

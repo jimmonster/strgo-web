@@ -55,7 +55,7 @@ async function stubAPI(page, state) {
       if(state.rejectPost)return route.fulfill({status:400,json:{error:'模型不支持此参数，请修改后重试。'}});
       if(!state.job || state.job.requestId!==body.requestId) {
         state.createdJobs=(state.createdJobs||0)+1;
-        state.job={id:'f'.repeat(32),userId:state.user,prompt:body.prompt,status:'queued',error:'',requestId:body.requestId,images:[]};
+        state.job={id:'f'.repeat(32),userId:state.user,prompt:body.prompt,size:body.size,status:'queued',error:'',requestId:body.requestId,images:[]};
       }
       if(state.loseSubmissionOnce){state.loseSubmissionOnce=false;return route.abort('failed');}
       return route.fulfill({status:202,json:state.job});
@@ -370,7 +370,7 @@ try {
   await storage.close(); check('storage failure never claims success or creates a partial item; retry saves exactly one item');
 
   const generationContext=await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',reducedMotion:'reduce'});
-  const generatePage=await generationContext.newPage(), generationState={user:'panorama-creator',role:'admin',jobStatuses:['generating','complete']};
+  const generatePage=await generationContext.newPage(), generationState={user:'panorama-creator',role:'admin',jobStatuses:['generating','complete'],generatedDimensions:[3840,1920]};
   await stubAPI(generatePage,generationState); await generatePage.goto(preview.origin+'/360/'); await galleryReady(generatePage);
   await generatePage.locator('#open-ai').click(); await generatePage.locator('#ai-generate-inline').click();
   await generatePage.waitForSelector('[data-edit-panorama-preset]');
@@ -408,7 +408,7 @@ try {
   assert.equal(new URL(generatePage.url()).pathname,'/360/');
   assert.equal(generationState.posts.length,1);
   assert.equal(generationState.posts[0].prompt,scene+'\n\n'+latestTemplate);
-  assert.equal(generationState.posts[0].size,'2048x1024'); assert.equal(generationState.posts[0].count,1);
+  assert.equal(generationState.posts[0].size,'3840x1920'); assert.equal(generationState.posts[0].count,1);
   assert.equal(await generatePage.locator('#source-content').textContent(),scene);
   assert.equal(await generatePage.locator(savedCards).count(),1);
   assert.equal(await generatePage.locator('#source-content script').count(),0);
@@ -431,12 +431,14 @@ try {
   const retryState={user:'retry-creator',loseSubmissionOnce:true}; await stubAPI(retryGeneration,retryState);
   await retryGeneration.goto(preview.origin+'/360/'); await galleryReady(retryGeneration); await retryGeneration.locator('#open-generation').click();
   await retryGeneration.waitForSelector('[data-select-panorama-preset]'); await retryGeneration.locator('#panorama-scene').fill('雨后的森林');
+  await retryGeneration.locator('#panorama-size').selectOption('2048x1024');
   await retryGeneration.locator('#generate-panorama').click();
   await retryGeneration.waitForFunction(()=>document.querySelector('#generate-panorama').textContent==='重试提交');
   assert.equal(await retryGeneration.locator('#panorama-scene').isDisabled(),true);
   retryState.remaining=0; await retryGeneration.locator('#generate-panorama').click(); await retryGeneration.waitForSelector(savedCards);
   assert.equal(retryState.posts.length,2); assert.equal(retryState.createdJobs,1);
   assert.equal(retryState.posts[0].requestId,retryState.posts[1].requestId);
+  assert.deepEqual(retryState.posts.map(post => post.size), ['2048x1024','2048x1024']);
   assert.equal(await retryGeneration.locator(savedCards).count(),1);
   retryState.remaining=null; retryState.rejectPost=true; await retryGeneration.locator('#open-generation').click();
   await retryGeneration.locator('#generate-panorama').click();

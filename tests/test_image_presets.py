@@ -6,7 +6,7 @@ import unittest
 from cryptography.fernet import Fernet
 
 from image_service.app import Service
-from image_service.presets import DEFAULT_PRESETS, DEFAULT_PANORAMA_PRESETS
+from image_service.presets import DEFAULT_PRESETS, DEFAULT_PANORAMA_PRESETS, LEGACY_PANORAMA_PRESET
 from image_service.store import Store
 from tests import test_image_service as fixtures
 from tests.test_image_service import FakeProvider, FakeStorage, ORIGIN
@@ -204,6 +204,22 @@ class PanoramaPresetTests(unittest.TestCase):
         (restored / 'playground.sqlite3').write_bytes(self.cipher.decrypt(self.store.backup_bytes()))
         self.restart(Store(restored, self.cipher))
         self.assertEqual(self.presets(), [])
+
+    def test_upgrades_only_the_unedited_builtin_panorama(self):
+        item = self.presets()[0]
+        legacy = LEGACY_PANORAMA_PRESET
+        with self.store.connect() as db:
+            db.execute('UPDATE panorama_presets SET description=?,prompt=?,created=1,updated=1 WHERE id=?',
+                       (legacy['description'], legacy['prompt'], item['id']))
+            db.execute('INSERT INTO panorama_presets VALUES(?,?,?,?,?,?,?)',
+                       ('custom', legacy['title'], legacy['description'], legacy['prompt'], 20, 1, 2))
+        self.restart()
+        rows = {p['id']: p for p in self.presets()}
+        self.assertEqual(rows[item['id']]['prompt'], DEFAULT_PANORAMA_PRESETS[0]['prompt'])
+        self.assertGreater(rows[item['id']]['updated'], 1)
+        self.assertEqual(rows['custom']['prompt'], legacy['prompt'])
+        self.restart()
+        self.assertEqual(self.presets(), list(rows.values()))
 
     def test_existing_database_adds_panorama_templates_without_overwriting_general_presets(self):
         general = self.call('GET', '/preset-inspirations', session=self.admin)[1]['presets']
