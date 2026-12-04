@@ -6,14 +6,16 @@ export function renderQuickChat(container, client, onError) {
     <form id="quick-connect">
       <div class="form-columns">
         <label>${copy('API 地址')}<input name="endpoint" type="url" required placeholder="https://api.example.com/v1" maxlength="500" autocomplete="off" spellcheck="false"></label>
-        <label>${copy('API 密钥')}<input name="api_key" type="password" required autocomplete="new-password" maxlength="1000" spellcheck="false"></label>
+        <label>${copy('API 密钥')}<input name="api_key" type="password" autocomplete="new-password" maxlength="1000" spellcheck="false"></label>
       </div>
       <label>${copy('模型')}<input name="model" list="quick-models" required maxlength="200" placeholder="选择模型，也可手填模型 ID" autocomplete="off" spellcheck="false"><datalist id="quick-models"></datalist></label>
+      <label class="checkbox"><input type="checkbox" name="remember">${copy('加密保存密钥到我的账号')}</label>
       <div class="button-row">
+        <button type="button" hidden class="secondary quick-forget">${copy('删除已保存密钥')}</button>
         <button type="button" class="secondary quick-models">${copy('获取模型')}</button>
         <button type="submit" class="primary">${copy('开始对话')}</button>
       </div>
-      <p class="form-help" data-strgo-ui-copy>仅管理员可用。密钥与对话不会保存；消息会发给所填服务商，由该服务商计费。</p>
+      <p class="form-help" data-strgo-ui-copy>仅管理员可用。对话不会保存；勾选后密钥加密保存在服务器。消息由所选服务商处理和计费。</p>
       <p class="quick-status form-help" role="status"></p>
     </form>
     <section class="quick-conversation" hidden>
@@ -30,11 +32,30 @@ export function renderQuickChat(container, client, onError) {
   const form = find('#quick-connect'), composer = find('#quick-compose'), conversation = find('.quick-conversation');
   const models = find('#quick-models'), load = find('.quick-models'), endpoint = form.elements.endpoint, key = form.elements.api_key, model = form.elements.model;
   const status = (target, message = '') => { target.querySelector('.quick-status').textContent = message; };
-  let generation = 0, discovery, timer, searched, connection, history = [], sending = false;
-  const current = () => ({ endpoint: endpoint.value.trim(), api_key: key.value.trim() });
+  let generation = 0, discovery, timer, searched, connection, saved, saving = false, history = [], sending = false;
+  const endpointValue = () => endpoint.value.trim().replace(/\/+$/, '');
+  const current = () => {
+    const address = endpointValue();
+    if (!key.value.trim() && saved?.endpoint === address) return { connection_id: saved.id };
+    return { endpoint: address, api_key: key.value.trim() };
+  };
+  const updateSaved = () => {
+    find('.quick-forget').hidden = !saved;
+    key.placeholder = saved?.endpoint === endpointValue() ? '已保存 · 留空使用' : '输入 API 密钥';
+  };
+  client.request('/quick-chat/connection').then(value => {
+    saved = value;
+    if (saved && !generation && !connection) {
+      endpoint.value = saved.endpoint;
+      model.value = saved.model;
+      status(form, '密钥已保存，可以直接开始对话。');
+    }
+    updateSaved();
+  }).catch(() => {});
+
   async function discover(force = false) {
     clearTimeout(timer);
-    if (!endpoint.validity.valid || !key.value.trim() || connection || (!force && searched === generation)) return;
+    if (!endpoint.validity.valid || !(current().api_key || current().connection_id) || connection || (!force && searched === generation)) return;
     const version = generation;
     searched = generation;
     discovery?.abort();
@@ -60,6 +81,7 @@ export function renderQuickChat(container, client, onError) {
     load.disabled = false;
     models.replaceChildren();
     model.value = '';
+    updateSaved();
     status(form);
     clearTimeout(timer);
     timer = setTimeout(discover, 450);
@@ -84,11 +106,41 @@ export function renderQuickChat(container, client, onError) {
     composer.reset();
     status(composer);
   };
-  form.onsubmit = event => {
+  const changeSaving = value => {
+    saving = value;
+    for (const item of form.elements) item.disabled = value;
+  };
+  find('.quick-forget').onclick = async () => {
+    if (saving || !saved || !window.confirm('删除已保存的密钥？之后需要重新输入。')) return;
+    changeSaving(true);
+    try {
+      await client.request('/quick-chat/connection', { method: 'DELETE', body: {} });
+      saved = null;
+      resetDiscovery();
+      status(form, '已删除保存的密钥。');
+    } catch (error) { status(form, error.message); } finally { changeSaving(false); }
+  };
+  form.onsubmit = async event => {
     event.preventDefault();
-    const fields = current();
-    if (!fields.api_key || !model.value.trim()) { status(form, '请填写密钥和模型 ID。'); return; }
-    connection = { ...fields, model: model.value.trim() };
+    if (saving) return;
+    const fields = current(), modelID = model.value.trim();
+    if (!(fields.api_key || fields.connection_id) || !modelID) { status(form, '请填写密钥和模型 ID。'); return; }
+    if (form.elements.remember.checked && fields.api_key) {
+      generation++;
+      clearTimeout(timer);
+      discovery?.abort();
+      changeSaving(true);
+      try {
+        saved = await client.request('/quick-chat/connection', { method: 'PUT', body: { ...fields, model: modelID } });
+      } catch (error) {
+        status(form, error.message);
+        return;
+      } finally { changeSaving(false); }
+      connection = { connection_id: saved.id, model: modelID };
+    } else {
+      connection = { ...fields, model: modelID };
+    }
+    form.elements.remember.checked = false;
     key.value = '';
     clearTimeout(timer);
     discovery?.abort();
@@ -104,6 +156,11 @@ export function renderQuickChat(container, client, onError) {
     connection = null;
     clearHistory();
     resetDiscovery();
+    if (saved?.endpoint === endpointValue()) {
+      clearTimeout(timer);
+      model.value = saved.model;
+      status(form, '已断开，保存的密钥仍可使用。');
+    }
     conversation.hidden = true;
     form.hidden = false;
     key.focus();

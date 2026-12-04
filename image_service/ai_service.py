@@ -482,9 +482,46 @@ class AIService:
         if method != 'GET' and not secrets.compare_digest(headers.get('x-csrf-token', ''), user['csrf']):
             fail(403, 'CSRF_INVALID', '登录校验已失效，请刷新页面。')
         self.store.rate_limit('ai-api:' + user['id'], 240, 60)
+        if path == '/quick-chat/connection' and method in ('GET', 'PUT', 'DELETE'):
+            with self.store.connect() as db:
+                self.require_admin(db, user)
+            self.store.rate_limit('ai-quick-chat-config:' + user['id'], 30, 60)
+            # DNS checks are done outside the SQLite write transaction.
+            config = ai_quick_chat.bind(payload) if method == 'PUT' else None
+            value = None
+            with self.store.connect() as db:
+                if method != 'GET':
+                    db.execute('BEGIN IMMEDIATE')
+                self.require_admin(db, user)
+                if method == 'PUT':
+                    identifier = uid()
+                    db.execute('INSERT INTO ai_quick_chat_connections VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET id=excluded.id,config=excluded.config',
+                               (user['id'], identifier, self.encrypt(config)))
+                    value = {'id': identifier, 'endpoint': config['endpoint'], 'model': config['model']}
+                elif method == 'DELETE':
+                    db.execute('DELETE FROM ai_quick_chat_connections WHERE user_id=?', (user['id'],))
+                else:
+                    row = db.execute('SELECT id,config FROM ai_quick_chat_connections WHERE user_id=?', (user['id'],)).fetchone()
+                    if row:
+                        config = self.decrypt(row['config'])
+                        value = {'id': row['id'], 'endpoint': config['endpoint'], 'model': config['model']}
+            if method != 'GET':
+                self.accounts.dirty()
+            return 200, {'data': value, 'request_id': request_id}, {'Cache-Control': 'no-store'}
         if path in ('/quick-chat/models', '/quick-chat/reply') and method == 'POST':
             with self.store.connect() as db:
                 self.require_admin(db, user)
+                if 'connection_id' in payload:
+                    allowed = {'connection_id'} if path.endswith('/models') else {'connection_id', 'model', 'messages'}
+                    if set(payload) != allowed:
+                        fail(422, 'QUICK_CHAT_FIELDS', '已保存密钥只能发往原服务地址。')
+                    row = db.execute('SELECT config FROM ai_quick_chat_connections WHERE user_id=? AND id=?',
+                                     (user['id'], text(payload['connection_id'], '连接 ID', 32, True))).fetchone()
+                    if not row:
+                        fail(409, 'QUICK_CHAT_CONNECTION_CHANGED', '已保存连接已变更，请刷新页面。')
+                    saved = self.decrypt(row['config'])
+                    payload = {**{k: v for k, v in payload.items() if k != 'connection_id'},
+                               **{k: saved[k] for k in ('api_key', 'endpoint')}}
             self.store.rate_limit('ai-quick-chat:' + user['id'], 30, 60)
             with self.lock:
                 if user['id'] in self.quick_chat_users or not self.quick_chat_slots.acquire(blocking=False):

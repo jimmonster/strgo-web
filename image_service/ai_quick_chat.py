@@ -1,19 +1,37 @@
-"""Administrator's ephemeral OpenAI-compatible connection; no credentials at rest."""
-from .ai_providers import UnknownOutcome, request_json
+"""Administrator's OpenAI-compatible connection; credentials are never returned to clients."""
+from urllib.parse import urlsplit
+
+from .ai_providers import UnknownOutcome, request_json, validate_base
 from .ai_security import fail, text
+
+
+def credentials(payload):
+    endpoint = text(payload.get('endpoint'), 'API 地址', 500, True).rstrip('/')
+    key = text(payload.get('api_key'), 'API Key', 1000, True)
+    if any(not 33 <= ord(char) <= 126 for char in key):
+        fail(422, 'QUICK_CHAT_KEY', 'API Key 不能包含空格或控制字符。')
+    return {'endpoint': endpoint, 'api_key': key}
+
+
+def bind(payload):
+    if set(payload) != {'endpoint', 'api_key', 'model'}:
+        fail(422, 'QUICK_CHAT_FIELDS', '请检查服务地址、密钥和模型。')
+    config = credentials(payload)
+    validate_base(config['endpoint'], 'cloud')
+    model = text(payload.get('model'), '模型 ID', 200, True)
+    if len(config['api_key']) >= 16 and (config['api_key'] in config['endpoint'] or config['api_key'] in model):
+        fail(422, 'QUICK_CHAT_KEY_IN_FIELD', '请只在密钥字段填写 API Key。')
+    return {**config, 'model': model}
 
 
 def run(path, payload):
     discover = path == '/quick-chat/models'
     if set(payload) != ({'endpoint', 'api_key'} if discover else {'endpoint', 'api_key', 'model', 'messages'}):
         fail(422, 'QUICK_CHAT_FIELDS', '请检查服务地址、密钥和模型。')
-    endpoint = text(payload.get('endpoint'), 'API 地址', 500, True).rstrip('/')
-    key = text(payload.get('api_key'), 'API Key', 1000, True)
-    if any(not 33 <= ord(char) <= 126 for char in key):
-        fail(422, 'QUICK_CHAT_KEY', 'API Key 不能包含空格或控制字符。')
+    credential = credentials(payload)
+    endpoint, key = credential['endpoint'], credential['api_key']
     config = {'endpoint': endpoint, 'api_key': key, 'adapter': 'openai', 'locality': 'cloud', 'quick_chat': True}
     # Bare service roots default to /v1. An explicit API prefix is kept intact.
-    from urllib.parse import urlsplit
     try:
         prefix = '' if urlsplit(endpoint).path else '/v1'
     except ValueError:

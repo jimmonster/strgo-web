@@ -97,6 +97,32 @@ try {
   await page.click('.quick-reset');
   assert.equal(await page.locator('#quick-connect [name=api_key]').inputValue(), '');
   assert.equal(await page.locator('.quick-messages article').count(), 0);
+  let savedConnection = null;
+  await page.route('**/api/ai/v1/quick-chat/connection', async route => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON();
+      assert.equal(body.api_key, 'synthetic-browser-key');
+      savedConnection = { id: 'generated-fixture-id', endpoint: body.endpoint, model: body.model };
+    }
+    if (route.request().method() === 'DELETE') savedConnection = null;
+    await route.fulfill({ json: { data: savedConnection } });
+  });
+  await page.fill('#quick-connect [name=api_key]', 'synthetic-browser-key');
+  await page.fill('#quick-connect [name=model]', 'text-preview');
+  await page.check('#quick-connect [name=remember]');
+  await page.click('#quick-connect button[type=submit]');
+  await page.locator('#quick-compose textarea').waitFor();
+  assert.ok(savedConnection);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#quick-connect [name=model]')?.value === 'text-preview');
+  assert.equal(await page.locator('#quick-connect [name=api_key]').inputValue(), '');
+  await page.click('#quick-connect button[type=submit]');
+  await page.locator('#quick-compose textarea').waitFor();
+  await page.click('.quick-reset');
+  page.once('dialog', dialog => dialog.accept());
+  await page.click('.quick-forget');
+  await page.locator('.quick-forget').waitFor({state: 'hidden'});
+  assert.equal(savedConnection, null);
   for (const width of [320, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of ['/ai/', '/ai/music/', '/ai/chat/', '/ai/assets/', '/ai/tasks/', '/ai/settings/', '/admin/ai/']) {

@@ -167,6 +167,35 @@ class AIWorkspaceTests(unittest.TestCase):
             self.assertFalse(db.execute('SELECT 1 FROM ai_conversations').fetchone())
             self.assertTrue(all(config['api_key'] not in line for line in db.iterdump()))
 
+    def test_quick_chat_saved_key_is_encrypted_bound_and_revocable(self):
+        url = '/quick-chat/connection'
+        config = {'endpoint': 'https://example.test/v1/', 'api_key': 'saved-fixture-key', 'model': 'alpha'}
+        self.problem('ADMIN_REQUIRED', lambda: self.call('PUT', url, config))
+        self.problem('CSRF_INVALID', lambda: self.call('PUT', url, config, self.owner, extra={'X-CSRF-Token': 'bad'}))
+        with patch('image_service.ai_quick_chat.validate_base'):
+            saved = self.call('PUT', url, config, self.owner)
+        self.assertEqual(saved, {'id': saved['id'], 'endpoint': 'https://example.test/v1', 'model': 'alpha'})
+        self.assertEqual(self.call('GET', url, user=self.owner), saved)
+        self.assertIsNone(self.call('GET', url, user=self.user('other-admin', 'admin')))
+        with self.store.connect() as db:
+            row = db.execute('SELECT config FROM ai_quick_chat_connections').fetchone()
+            self.assertNotIn(config['api_key'].encode(), row['config'])
+            self.assertEqual(self.ai.decrypt(row['config'])['api_key'], config['api_key'])
+        body = {'connection_id': saved['id']}
+        with patch('image_service.ai_quick_chat.request_json', return_value={'data': [{'id': 'alpha'}]}) as upstream:
+            self.problem('QUICK_CHAT_FIELDS', lambda: self.call('POST', '/quick-chat/models', {**body, 'endpoint': 'https://elsewhere.test/v1'}, self.owner))
+            self.assertEqual(self.call('POST', '/quick-chat/models', body, self.owner), {'models': ['alpha']})
+            self.assertEqual(upstream.call_args.args[0]['endpoint'], saved['endpoint'])
+            self.assertEqual(upstream.call_args.args[0]['api_key'], config['api_key'])
+            upstream.assert_called_once()
+        with patch('image_service.ai_quick_chat.validate_base'):
+            rotated = self.call('PUT', url, {**config, 'api_key': 'another-fixture-key'}, self.owner)
+        self.assertNotEqual(saved['id'], rotated['id'])
+        self.problem('QUICK_CHAT_CONNECTION_CHANGED', lambda: self.call('POST', '/quick-chat/models', body, self.owner))
+        self.call('DELETE', url, {}, self.owner)
+        self.assertIsNone(self.call('GET', url, user=self.owner))
+        self.problem('QUICK_CHAT_CONNECTION_CHANGED', lambda: self.call('POST', '/quick-chat/models', {'connection_id': rotated['id']}, self.owner))
+
     def test_quick_chat_rejects_non_public_targets_and_does_not_retry_post(self):
         config = {'endpoint': 'https://127.0.0.1', 'api_key': 'secret-fixture-value'}
         with self.assertRaises(Problem):

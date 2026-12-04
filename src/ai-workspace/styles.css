@@ -3118,3 +3118,5 @@ dialog label {
 .quick-messages { max-height: min(55vh, 36rem); overflow: auto; overscroll-behavior: contain; margin: .85rem 0; }
 .quick-messages article { padding: .75rem; margin: .3rem 0; border: 1px solid var(--strgo-border); border-radius: .6rem; }
 .quick-messages article p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0 0; }
+
+.quick-chat .checkbox input { width: auto; flex: 0 0 auto; }
