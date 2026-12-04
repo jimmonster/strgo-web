@@ -142,6 +142,7 @@ try {
   await page.locator('#reset').click(); assert.equal(await page.locator('#viewport').getAttribute('data-fov'),'75.00');
   await page.locator('#fullscreen').click(); await page.waitForFunction(()=>document.querySelector('#fullscreen').getAttribute('aria-pressed')==='true');
   assert.equal(await page.locator('#fullscreen').isVisible(), false);
+  assert.equal(await page.locator('#viewport .crosshair').count(), 0, 'center marker is not rendered even in fullscreen');
   await page.locator('#viewport').focus(); await page.keyboard.press('Tab');
   assert.ok(await page.locator('#fullscreen').isVisible());
   await page.locator('#fullscreen').click(); await page.waitForFunction(()=>document.querySelector('#fullscreen').getAttribute('aria-pressed')==='false');
@@ -249,6 +250,11 @@ try {
 
   const saved = await browser.newContext({viewport:{width:1440,height:1000},locale:'zh-CN',reducedMotion:'reduce'});
   const itemsPage = await saved.newPage(), itemState = {user:'items-owner'}; await stubAPI(itemsPage,itemState);
+  await itemsPage.addInitScript(() => {
+    window.panoramaTimeouts = [];
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = ms => { window.panoramaTimeouts.push(ms); return timeout(ms); };
+  });
   await itemsPage.goto(preview.origin+'/360/'); await galleryReady(itemsPage);
   const cards = itemsPage.locator(savedCards);
   const waitCount = count => itemsPage.waitForFunction(n=>document.querySelectorAll('#saved-items .saved-item').length===n,count);
@@ -318,6 +324,7 @@ try {
   assert.equal(itemState.originalRequests,0);
   await aiCard.locator('[data-item-action=open]').click(); await waitSource(itemsPage,'ai'); assert.equal(await cards.count(),2);
   assert.equal(itemState.originalRequests,1);
+  assert.ok(await itemsPage.evaluate(() => window.panoramaTimeouts.includes(60_000)), 'original image download uses a 60-second budget');
   await backToGallery(itemsPage);
   await aiCard.locator('[data-item-action=edit]').click();
   itemState.user='different-owner'; await itemsPage.evaluate(()=>window.dispatchEvent(new Event('focus')));

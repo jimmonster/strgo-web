@@ -1,4 +1,4 @@
-import { DEFAULT_VIEW, MIN_FOV, MAX_FOV, normalizeView, dragView, pinchView, validateFile, validateDimensions, aspectRatio, requestedImage, assetPath, assetThumbnailPath, SelectionVersion } from './core.js';
+import { ORIGINAL_DOWNLOAD_TIMEOUT_MS, DEFAULT_VIEW, MIN_FOV, MAX_FOV, normalizeView, dragView, pinchView, validateFile, validateDimensions, aspectRatio, requestedImage, assetPath, assetThumbnailPath, SelectionVersion } from './core.js';
 import { requestJSON } from '../shared/catalog.js';
 import { setupI18n, translate as t } from '../shared/i18n.js';
 import { icon } from '../shared/icons.js';
@@ -179,7 +179,7 @@ async function readSource(source, signal) {
   }
   let blob = source.file;
   if (!blob) {
-    const response = await fetch(source.url, { credentials: 'same-origin', cache: source.kind === 'ai' ? 'no-store' : 'default', signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]) });
+    const response = await fetch(source.url, { credentials: 'same-origin', cache: source.kind === 'ai' ? 'no-store' : 'default', signal: AbortSignal.any([signal, AbortSignal.timeout(ORIGINAL_DOWNLOAD_TIMEOUT_MS)]) });
     if (!response.ok) throw new Error(source.kind === 'ai' ? '作品无法读取，请确认登录状态和访问权限。' : '校园全景加载失败，请重试。');
     if (Number(response.headers.get('content-length')) > 40 * 1024 * 1024) throw new Error('图片需小于 40 MB。');
     blob = await response.blob();

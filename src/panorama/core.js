@@ -1,6 +1,7 @@
 export const DEFAULT_VIEW = Object.freeze({ yaw: 0, pitch: 0, fov: 75 });
 export const MIN_FOV = 35;
 export const MAX_FOV = 100;
+export const ORIGINAL_DOWNLOAD_TIMEOUT_MS = 60_000;
 export const MAX_FILE_BYTES = 40 * 1024 * 1024;
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
