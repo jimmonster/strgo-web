@@ -61,17 +61,31 @@ export function createAdmin({ document, fetch, confirm, location }) {
       else { feedback(error.message, true); $('#main').innerHTML = '<section class="panel error-panel"><h1>暂时无法连接后台</h1><p>请检查账号服务，或稍后重试。</p><button id="retry">重新连接</button></section>'; bind('#retry', start); }
     }
   }
+  function openTab(next) {
+    if (!Object.hasOwn(tabs, next) || !user || next === view) return;
+    view = next; offset = 0; search = ''; category = ''; feedback();
+    render().catch(showError);
+  }
+  document.defaultView?.addEventListener('hashchange', () => openTab(location.hash.slice(1) || 'overview'));
+  function wireTabs(container) {
+    container.querySelectorAll('a[data-view]').forEach(link => {
+      link.onclick = event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); location.hash = link.dataset.view; openTab(link.dataset.view);
+      };
+    });
+  }
   async function render() {
     if (!user) return;
     const generation = ++epoch, currentView = view;
     $('#nav').innerHTML = Object.entries(tabs).map(([id, label]) => `<a href="#${id}" data-view="${id}" ${view === id ? 'aria-current="page"' : ''}>${label}</a>`).join('');
-    $('#nav').querySelectorAll('a').forEach(link => { link.onclick = event => { event.preventDefault(); view = link.dataset.view; location.hash = view; offset = 0; search = ''; feedback(); render().catch(showError); }; });
+    wireTabs($('#nav'));
     $('#main').innerHTML = title(tabs[view], '正在读取管理数据…');
     const paths = { overview: '/summary', users: '/users', invites: '/invites', forum: '/forum/posts', policy: '/policy', tasks: '/tasks', audit: '/audit' };
     const query = new URLSearchParams({ offset: String(offset), limit: '20', q: search, module, ...(category ? { category } : {}) });
     let data; try { data = await request(paths[currentView] + '?' + query); } catch (error) { if (generation === epoch) { $('#main').innerHTML = title(tabs[currentView], '数据加载失败。') + '<button id="retry">重试</button>'; bind('#retry', render); } throw error; }
     if (generation !== epoch) return;
-    if (view === 'overview') overview(data);
+    if (view === 'overview') { overview(data); wireTabs($('#main')); }
     if (view === 'users') users(data);
     if (view === 'invites') invites(data);
     if (view === 'forum') forum(data);
@@ -82,7 +96,11 @@ export function createAdmin({ document, fetch, confirm, location }) {
   }
   function overview(data) {
     const c = data.counts;
-    $('#main').innerHTML = title('全站运行概览', '统一查看账号、内容和任务状态。') + `<div class="cards">${[['注册账号', c.users], ['有效会话', c.sessions], ['社区帖子', c.posts], ['私有作品', c.images + c.audio]].map(([name, count]) => `<div class="card"><small>${name}</small><strong>${count}</strong></div>`).join('')}</div><div class="two-cols"><section class="panel"><h2>存储与备份</h2>${[['存储', data.storage.label], ['可用状态', data.storage.ready ? '可用' : '暂不可用'], ['磁盘剩余', bytes(data.storage.freeBytes)], ['图片 / 音频', `${c.images} 张 / ${c.audio} 首`], ['作品总大小', bytes(c.imageBytes + c.audioBytes)], ['最近备份', date(data.backup.last)], ['备份状态', data.backup.hasError ? '失败，请检查运维日志' : data.backup.last ? '已记录备份' : '暂无备份记录']].map(([k, v]) => `<div class="status-line"><span class="muted">${escape(k)}</span><span${k === '存储' ? ' data-strgo-user-content' : ''}>${escape(v)}</span></div>`).join('')}</section><section class="panel"><h2>任务与本机连接</h2>${Object.entries(data.tasks).map(([key, rows]) => `<h3>${{ image: 'AI 生图', ai: 'AI 对话 / 音乐', workflow: 'ComfyUI 工作流' }[key]}</h3><p>${rows.map(row => `<span class="badge"${states[row.state] ? '' : ' data-strgo-user-content'}>${escape(states[row.state] || row.state)} ${row.count}</span>`).join(' ') || '<span class="muted">暂无任务</span>'}</p>`).join('')}<div class="status-line"><span>Workflow</span><span>${data.workflow.online ? '在线' : '离线或未连接'}</span></div></section></div><div class="section-links"><a href="/admin/ai/">管理 AI 模型、节点、预算与授权 →</a><a href="/video/#admin">管理视频工作流与成员授权 →</a><a href="/image-playground/">管理全部图片与预装灵感 →</a></div>`;
+    $('#main').innerHTML = title('全站运行概览', '统一查看账号、内容和任务状态。') + `<div class="admin-shortcuts">
+      <a data-view="invites" href="#invites">邀请新成员</a><a data-view="users" href="#users">查找账号</a>
+      <a data-view="policy" href="#policy">调整生图额度</a><a data-view="tasks" href="#tasks">查看任务</a>
+      <a href="/admin/ai/">AI 模型与权限 ↗</a><a href="/video/#admin">视频设置 ↗</a>
+    </div><div class="cards">${[['注册账号', c.users], ['有效会话', c.sessions], ['社区帖子', c.posts], ['私有作品', c.images + c.audio]].map(([name, count]) => `<div class="card"><small>${name}</small><strong>${count}</strong></div>`).join('')}</div><div class="two-cols"><section class="panel"><h2>存储与备份</h2>${[['存储', data.storage.label], ['可用状态', data.storage.ready ? '可用' : '暂不可用'], ['磁盘剩余', bytes(data.storage.freeBytes)], ['图片 / 音频', `${c.images} 张 / ${c.audio} 首`], ['作品总大小', bytes(c.imageBytes + c.audioBytes)], ['最近备份', date(data.backup.last)], ['备份状态', data.backup.hasError ? '失败，请检查运维日志' : data.backup.last ? '已记录备份' : '暂无备份记录']].map(([k, v]) => `<div class="status-line"><span class="muted">${escape(k)}</span><span${k === '存储' ? ' data-strgo-user-content' : ''}>${escape(v)}</span></div>`).join('')}</section><section class="panel"><h2>任务与本机连接</h2>${Object.entries(data.tasks).map(([key, rows]) => `<h3>${{ image: 'AI 生图', ai: 'AI 对话 / 音乐', workflow: 'ComfyUI 工作流' }[key]}</h3><p>${rows.map(row => `<span class="badge"${states[row.state] ? '' : ' data-strgo-user-content'}>${escape(states[row.state] || row.state)} ${row.count}</span>`).join(' ') || '<span class="muted">暂无任务</span>'}</p>`).join('')}<div class="status-line"><span>Workflow</span><span>${data.workflow.online ? '在线' : '离线或未连接'}</span></div></section></div><div class="section-links"><a href="/admin/ai/">管理 AI 模型、节点、预算与授权 →</a><a href="/video/#admin">管理视频工作流与成员授权 →</a><a href="/image-playground/">管理全部图片与预装灵感 →</a></div>`;
   }
   function users(data) {
     $('#main').innerHTML = title('账号管理', '停用、角色变更会撤销该账号所有登录。恢复全站账号后，AI 模块仍按独立授权生效。') + toolbar() + table(['账号', '角色 / 状态', '创建时间', '会话', '操作'], data.items.map(row => `<tr><td><strong data-strgo-user-content>${escape(row.username)}</strong><div class="hint" data-strgo-user-content>${escape(row.id.slice(0, 8))}</div></td><td>${row.role === 'admin' ? '管理员' : '普通成员'} <span class="badge ${row.status === 'disabled' ? 'off' : ''}">${row.status === 'disabled' ? '已停用' : '已启用'}</span>${row.aiStatus === 'disabled' ? '<p class="hint">AI 管理中另有停用</p>' : ''}</td><td>${date(row.created)}</td><td>${row.sessions}</td><td><div class="actions"><button data-user="${row.id}" data-action="status" ${row.id === user.id ? 'disabled' : ''}>${row.status === 'disabled' ? '恢复账号' : '停用账号'}</button><button data-user="${row.id}" data-action="role" ${row.id === user.id ? 'disabled' : ''}>${row.role === 'admin' ? '降为成员' : '设为管理员'}</button><button data-user="${row.id}" data-action="revoke" ${row.id === user.id ? 'disabled' : ''}>撤销会话</button></div></td></tr>`)) + pager(data.total, data.hasMore);

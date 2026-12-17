@@ -37,6 +37,7 @@ class SiteNavigation extends HTMLElement {
         }
       });
       this.dialog.addEventListener('keydown', event => {
+        if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.dialog.close(); return; }
         const links = [...this.results.querySelectorAll('a')], at = links.indexOf(root.activeElement);
         if (['ArrowDown', 'ArrowUp'].includes(event.key) && links.length) {
@@ -45,7 +46,7 @@ class SiteNavigation extends HTMLElement {
         } else if (event.key === 'Enter' && root.activeElement === this.input && links[0]) { event.preventDefault(); links[0].click(); }
       });
       this.keyHandler = event => {
-        if (this.dataset.shortcuts === 'off' || this.dialog.open || event.defaultPrevented) return;
+        if (event.isComposing || event.keyCode === 229 || this.dataset.shortcuts === 'off' || this.dialog.open || event.defaultPrevented) return;
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) { event.preventDefault(); this.open(); }
       };
       this.hideHandler = () => { this.controller?.abort(); this.entries = []; this.role = 'guest'; this.results.replaceChildren(); this.dialog.close(); };
@@ -66,9 +67,9 @@ class SiteNavigation extends HTMLElement {
     this.localeSelect.value = getLocale();
     const labels = { '.trigger': '切换 STRGO 功能', dialog: 'STRGO 功能切换', '.close': '关闭功能切换', '.search input': '搜索功能与空间' };
     for (const [selector, label] of Object.entries(labels)) root.querySelector(selector).setAttribute('aria-label', t(label));
-    root.querySelector('.search input').placeholder = t('搜索功能、空间或路径');
+    root.querySelector('.search input').placeholder = t('试试“画图”“写歌”“查进度”');
     root.querySelector('.label').textContent = t('全部功能');
-    root.querySelector('.head h2').textContent = t('下一站，去哪里？');
+    root.querySelector('.head h2').textContent = t('今天想做什么？');
     root.querySelector('.footer a').textContent = t('统一主页');
     root.querySelector('.footer a:last-child').textContent = t('经典主页');
     root.querySelector('.hint').textContent = t('Ctrl / ⌘ K 打开 · ↑ ↓ 选择 · Enter 进入 · Esc 关闭');
@@ -104,9 +105,16 @@ class SiteNavigation extends HTMLElement {
   renderResults() {
     if (!this.preferences) return;
     const query = this.input.value;
-    const entries = query.trim() ? this.entries : this.entries.filter(entry => entry.group !== EXPERIMENT_GROUP);
-    const matches = sortEntries(filterEntries(entries, { role: this.role, query }), this.order);
-    this.results.innerHTML = matches.map(entry => `<div class="result"><a href="${esc(entry.route)}" data-entry="${entry.id}" ${entry.id === 'C05' ? 'target="_blank" rel="noopener noreferrer"' : ''}>${icon(entry.type)}<span>${esc(t(entry.name))}<small>${esc(t(entry.group))}</small></span>${icon('arrow')}</a><button class="fav ${this.preferences.favs.includes(entry.id) ? 'on' : ''}" data-fav="${entry.id}" aria-pressed="${this.preferences.favs.includes(entry.id)}" aria-label="${esc(t(this.preferences.favs.includes(entry.id) ? '取消收藏' : '收藏'))}${esc(t(entry.name))}">${icon('star')}</button></div>`).join('') || `<p class="hint">${t('没有匹配结果，试试其他关键词。')}</p>`;
+    const entries = this.entries.filter(entry => (!this.userId || entry.id !== 'U04') && (query.trim() || entry.group !== EXPERIMENT_GROUP));
+    const priority = query.trim() ? this.order : [...new Set([...this.preferences.recent, ...this.preferences.favs, ...this.order])];
+    const matches = sortEntries(filterEntries(entries, { role: this.role, query }), priority);
+    this.results.innerHTML = matches.map(entry => `<div class="result"><a href="${esc(entry.route)}" data-entry="${entry.id}" ${entry.id === 'C05' ? 'target="_blank" rel="noopener noreferrer"' : ''}>${icon(entry.type)}<span>${esc(t(entry.name))}<small>${esc(t(entry.description))}</small></span>${icon('arrow')}</a><button class="fav ${this.preferences.favs.includes(entry.id) ? 'on' : ''}" data-fav="${entry.id}" aria-pressed="${this.preferences.favs.includes(entry.id)}" aria-label="${esc(t(this.preferences.favs.includes(entry.id) ? '取消收藏' : '收藏'))}${esc(t(entry.name))}">${icon('star')}</button></div>`).join('') || `<p class="hint">${t('没有匹配结果，试试其他关键词。')}</p>`;
+    if (!matches.length && query.trim()) {
+      const reset = document.createElement('button');
+      reset.type = 'button'; reset.textContent = t('全部功能');
+      reset.onclick = () => { this.input.value = ''; this.renderResults(); this.input.focus(); };
+      this.results.append(reset);
+    }
     if (!query.trim() && this.entries.some(entry => entry.group === EXPERIMENT_GROUP)) {
       const href = this.shadowRoot.querySelector('.footer a').href + '#spaces';
       this.results.insertAdjacentHTML('beforeend', `<div class="result"><a href="${esc(href)}">${icon('spaces')}<span>${esc(t(EXPERIMENT_GROUP))}</span>${icon('arrow')}</a></div>`);

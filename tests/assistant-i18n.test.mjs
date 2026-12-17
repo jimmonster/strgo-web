@@ -31,7 +31,7 @@ test('assistant switches five languages without altering drafts, replies or mode
  assistant.client={session:{user:{id:'member'}},quote:async()=>({locality:'local'}),submit:async(_,body)=>{submitted=body;return{id:'run'};}};
  assistant.follow=async()=>{};
  assistant.shadowRoot.querySelector('[data-quick="2"]').click();
- assert.match(input.value,/Explain/);
+ assert.match(input.value,/Explain/); assert.match(input.value,/用户输入：复制/);
  await assistant.send();assert.equal(submitted.mode,'chat');assert.match(submitted.content,/Explain/);
  assistant.remove();
 });

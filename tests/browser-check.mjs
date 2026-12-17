@@ -3,6 +3,7 @@ import { chromium } from 'playwright-core';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { startPreview } from '../scripts/preview.mjs';
+import { checkQuickStart } from './quick-start-browser.mjs';
 const directory = fileURLToPath(new URL('../artifacts/browser/', import.meta.url));
 await mkdir(directory, { recursive: true });
 let browser, server;
@@ -11,13 +12,18 @@ try {
   let origin = process.env.STRGO_TEST_URL;
   if (!origin) { const preview = await startPreview(0); server = preview.server; origin = preview.origin; }
   const classic = new URL('/classic/', origin).href;
+  // Isolate the UI checks from the classic site's WebGL renderer.
+  const toolsBrowser = await chromium.launch({ executablePath: process.env.STRGO_CHROME || '/opt/google/chrome/chrome', headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
+  try { await checkQuickStart(toolsBrowser, origin, directory); } finally { await toolsBrowser.close(); }
   browser = await chromium.launch({ executablePath: process.env.STRGO_CHROME || '/opt/google/chrome/chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+
   for (const viewport of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }, { width: 320, height: 740 }]) {
     const mobile = viewport.width < 768;
     const context = await browser.newContext({ viewport, hasTouch: mobile, isMobile: mobile, permissions: ['clipboard-write', 'clipboard-read'] });
     const page = await context.newPage(); const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(classic, { waitUntil: 'load' });
+    await page.goto(classic, { waitUntil: 'load', timeout: 90000 });
     await page.waitForTimeout(1800);
     const result = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth > innerWidth + 1, failures: window.StrgoApp.diagnostics.failed, mobile: window.StrgoApp.guard.mobile, renderer: document.querySelector('.hero-section').dataset.renderer, icp: document.querySelector('.icp-link').textContent }));
     assert.equal(result.overflow, false); assert.equal(result.mobile, mobile); assert.equal(result.failures.length, 0); assert.equal(result.icp, '渝ICP备2026024419号-1');

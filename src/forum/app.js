@@ -264,7 +264,10 @@ $('#search-form').addEventListener('submit', event => { event.preventDefault(); 
 $('#search').addEventListener('search', () => { if (!$('#search').value && state.search) { state.search = ''; loadPosts(); } });
 $('#refresh').addEventListener('click', () => loadPosts());
 $('#load-more').addEventListener('click', () => loadPosts(true));
-function updateCounters() { $('#title-count').textContent = `${$('#post-title').value.length} / 80`; $('#body-count').textContent = `${$('#post-body').value.length} / 10000`; }
+function updateCounters() {
+  const draft = Boolean($('#post-title').value || $('#post-body').value);
+  $('#compose-label').textContent = draft ? '继续写草稿' : '发布帖子';
+  $('#title-count').textContent = `${$('#post-title').value.length} / 80`; $('#body-count').textContent = `${$('#post-body').value.length} / 10000`; }
 const postEditor = createEditor({
   textarea: $('#post-body'), heading: $('#post-title'), report: (text, error) => message('#post-message', text, error),
   upload: body => api('/forum/attachments', { method: 'POST', body }), canWrite: () => Boolean(state.user) && !state.publishing,
@@ -279,7 +282,8 @@ $('#post-title').addEventListener('input', updateCounters); $('#post-body').addE
 $$('[data-compose]').forEach(button => button.addEventListener('click', () => {
   if (!state.user) return;
   if (!$('#post-title').value && !$('#post-body').value) $('#post-category').value = state.category || 'general';
-  message('#post-message'); $('#compose-dialog').showModal(); $('#post-title').focus();
+  message('#post-message'); $('#compose-dialog').showModal();
+  ($('#post-title').value.trim() ? $('#post-body') : $('#post-title')).focus();
 }));
 $('#compose-close').addEventListener('click', () => $('#compose-dialog').close());
 $('#compose-dialog').addEventListener('cancel', event => { if (state.publishing) event.preventDefault(); });
@@ -287,7 +291,7 @@ $('#post-form').addEventListener('submit', async event => {
   event.preventDefault(); if (state.publishing) return;
   if (postEditor.busy) { message('#post-message', '请等待文件处理完成后再发布。', true); return; }
   const title = $('#post-title').value.trim(), body = $('#post-body').value.trim();
-  if (!title || !body) { message('#post-message', '请填写标题和正文。', true); return; }
+  if (!title || !body) { message('#post-message', '请填写标题和正文。', true); $(title ? '#post-body' : '#post-title').focus(); return; }
   state.publishing = true; $('#publish').disabled = true; $('#compose-close').disabled = true;
   postEditor.setLocked(true);
   const epoch = state.epoch;

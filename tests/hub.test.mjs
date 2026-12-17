@@ -167,3 +167,11 @@ test('account revalidation clears private UI and discards an old account respons
   assert.match(document.querySelector('#accountStatus').textContent,/owner-two/);
   assert.match(document.querySelector('#collectionResults').textContent,/从一次创作开始/);
 });
+
+test('common requests work in the shared catalogue without exposing admin routes', () => {
+  for (const [query, id] of Object.entries({ '帮我写首歌':'C03', '我想画图':'C01', '查进度':'U02', '我生成的图片在哪？':'U01', '做个视频':'C07', '问 AI':'C02', '发帖':'N01', '３６０':'S09', '远程连接':'C04' })) {
+    assert.equal(filterEntries(registry.entries, { query })[0]?.id, id, query);
+  }
+  assert.equal(filterEntries(registry.entries, { role:'member',query:'授权管理' }).length,0);
+  assert.equal(filterEntries(registry.entries, { role:'admin',query:'授权管理' })[0]?.id, 'A02');
+});

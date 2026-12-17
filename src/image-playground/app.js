@@ -15,6 +15,7 @@ const busyStates = new Set(['queued', 'generating', 'uploading']);
 const stateNames = { queued: '等待生成', generating: '正在生成', uploading: '等待存储同步', complete: '已保存', partial: '部分完成', failed: '任务未完成' };
 const state = { user: null, csrf: '', config: null, storageReady: false, view: 'create', auth: 'login', size: '3840x2160', sizeMode: 'preset', jobs: new Map(), current: null, offset: 0, hasMore: false, favoriteOnly: false, libraryJobs: [], inspirations: [], inspirationOffset: 0, inspirationHasMore: false, poll: null, preview: null, epoch: 0, requestId: null, reference: null, referenceProcessing: false, referenceError: false, generating: false };
 let referenceController = null;
+let returnToComposer = false, originalPrompt = null;
 const presetState = { items: [], request: 0, editing: null, editorVersion: 0 };
 let generationQuota = null, quotaTimer = null, quotaRequest = 0;
 
@@ -73,6 +74,11 @@ async function api(path, { method = 'GET', body, timeout = 30000 } = {}) {
 }
 function lock() {
   state.epoch++;
+  originalPrompt = null; returnToComposer = false;
+  $('#prompt').value = ''; $('#prompt-count').textContent = '0 / 8000';
+  $('#undo-example').hidden = $('#show-result').hidden = true;
+  $('#image-options').open = false;
+  $('#count').value = '1'; $('#quality').value = 'xhigh'; selectSize('3840x2160');
   state.user = null; state.csrf = ''; state.config = null; submittedComposer = '';
   generationQuota = null; quotaRequest++; clearTimeout(quotaTimer);
   $('#quota-admin-section').hidden = true; $('#library-scope').hidden = true; $('#library-scope').value = 'mine';
@@ -95,6 +101,8 @@ function lock() {
 }
 function setConfig(config) {
   state.config = config;
+  $('#setup-guide').hidden = !!config?.hasKey;
+  updateImageSummary();
   $('#endpoint').value = config?.endpoint || '';
   $('#model').value = config?.model || '';
   $('#api-key').value = '';
@@ -122,8 +130,10 @@ function updateQuotaMode() {
 function setQuota(quota, policy = false) {
   generationQuota = quota;
   clearTimeout(quotaTimer);
+  updateImageSummary();
   if (!quota) { message('#quota-status', ''); updateGenerateButton(); return; }
   const insufficient = quota.remaining != null && Number($('#count').value) > quota.remaining;
+  if (insufficient && quota.remaining > 0) $('#image-options').open = true;
   const text = quota.exempt ? '管理员账号不受每日生图额度限制。' : quota.dailyImageLimit == null
     ? `今日已提交 ${quota.used} 张 · 每日额度不限`
     : `今日已用 ${quota.used} / ${quota.dailyImageLimit} 张，剩余 ${quota.remaining} 张 · 北京时间零点重置` + (insufficient ? '；请减少图片数量或等待额度重置。' : '');
@@ -194,7 +204,7 @@ async function openHubJob() {
     state.jobs.set(job.id, job); state.current = job.id; showView('create'); renderCurrent();
     if (requested.reuse) {
       $('#prompt').value = job.prompt; $('#prompt').dispatchEvent(new Event('input'));
-      selectSize(job.size); $('#quality').value = job.quality; $('#count').value = String(job.count);
+      selectSize(job.size); $('#quality').value = job.quality; $('#count').value = String(job.count); setQuota(generationQuota);
       $('#prompt').focus();
       toastFixed(job.hasReference ? '已复用文字和参数；参考图需重新选择，确认后再生成。' : '已复用参数，请确认后再生成。');
     }
@@ -204,6 +214,7 @@ async function openHubJob() {
 }
 function showView(view) {
   if (!state.user) return;
+  if (view === 'create') { returnToComposer = false; updateImageSummary(); }
   state.view = view;
   $$('.view').forEach(node => { node.hidden = node.id !== 'view-' + view; });
   $$('[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === view)));
@@ -379,7 +390,7 @@ function renderPresetInspirations() {
 }
 
 function usePreset(item) {
-  $('#prompt').value = item.prompt; $('#prompt').dispatchEvent(new Event('input'));
+  applyExample(item.prompt);
   showView('create'); $('#prompt').focus(); toast(item.title + '提示词已载入；按需选择参考图。');
 }
 
@@ -474,8 +485,14 @@ function renderCurrent() {
   const job = state.current && state.jobs.get(state.current);
   if (job) $('#current-output').replaceChildren(renderJob(job));
   else {
-    const empty = el('div', 'empty-state'); const symbol = icon('image-plus'); symbol.className = 'empty-icon';
-    empty.append(symbol, uiEl('h3', '', '下一幅画，从一句话开始。'), uiEl('p', '', '写下画面描述，开始创作。'));
+    const empty = el('div', 'empty-state creative-preview');
+    const artwork = el('img', 'dream-preview'); artwork.src = '/dreams/assets/art/dream-02.webp'; artwork.alt = '';
+    const use = uiEl('button', 'secondary', '用这个灵感试试'); use.type = 'button';
+    use.onclick = () => {
+      const sample = '繁花盛开的山谷，柔和的阳光穿过薄雾，一条小路蜿蜒通向远方，细腻的水彩插画。';
+      applyExample(window.strgoI18n?.translate(sample) ?? sample);
+    };
+    empty.append(artwork, uiEl('p', 'art-credit', '灵感参考 · STRGO DREAMS'), uiEl('h3', '', '下一幅画，从一句话开始。'), use);
     $('#current-output').replaceChildren(empty);
   }
 }
@@ -575,12 +592,36 @@ function updateCustomSize() {
 }
 $('#size-width').addEventListener('input', updateCustomSize);
 $('#size-height').addEventListener('input', updateCustomSize);
-$('#prompt').addEventListener('input', () => { $('#prompt-count').textContent = $('#prompt').value.length + ' / 8000'; state.requestId = null; });
+function updateImageSummary() {
+  const quality = $('#quality');
+  const option = [...quality.querySelectorAll('option')].find(item => item.value === quality.value);
+  $('#image-summary').replaceChildren(el('span', '', '× ' + $('#count').value + ' · '), el('span', '', option?.textContent || '模型默认'));
+}
+$('#setup-image').addEventListener('click', () => {
+  returnToComposer = true; showView('settings'); $('#endpoint').focus();
+});
+$('#show-result').addEventListener('click', () => {
+  $('#current-output').scrollIntoView?.({ block: 'center' }); $('#refresh-jobs').focus({ preventScroll: true });
+});
+$('#quality').addEventListener('change', updateImageSummary);
+$('#prompt').addEventListener('input', () => { originalPrompt = null; $('#undo-example').hidden = true; $('#prompt-count').textContent = $('#prompt').value.length + ' / 8000'; state.requestId = null; });
 $('#count').addEventListener('change', () => { state.requestId = null; });
 $('#quality').addEventListener('change', () => { state.requestId = null; });
 const examples = ['雨后的小巷，一家亮着暖黄灯光的花店，路面积水倒映橱窗，电影摄影，细腻的自然光，安静的傍晚。', '清晨的山间湖泊，薄雾轻轻掠过水面，一艘小木船停在岸边，油画笔触，柔和的绿色与银灰色。', '一只透明玻璃花瓶，三枝白色野花，落在白墙上的斑驳树影，极简静物摄影，真实的材质与光线。'];
 let exampleIndex = 0;
-$('#example-prompt').addEventListener('click', () => { const example = examples[exampleIndex++ % examples.length]; $('#prompt').value = window.strgoI18n?.translate(example) ?? example; $('#prompt').dispatchEvent(new Event('input')); $('#prompt').focus(); });
+function applyExample(text) {
+  const previous = originalPrompt ?? $('#prompt').value;
+  $('#prompt').value = text; $('#prompt').dispatchEvent(new Event('input'));
+  originalPrompt = previous; $('#undo-example').hidden = false; $('#prompt').focus();
+}
+$('#example-prompt').addEventListener('click', () => {
+  const example = examples[exampleIndex++ % examples.length];
+  applyExample(window.strgoI18n?.translate(example) ?? example);
+});
+$('#undo-example').addEventListener('click', () => {
+  if (originalPrompt === null) return;
+  $('#prompt').value = originalPrompt; $('#prompt').dispatchEvent(new Event('input')); $('#prompt').focus();
+});
 $('#save-inspiration').addEventListener('click', async () => {
   const prompt = $('#prompt').value.trim();
   if (!prompt) { message('#generation-message', '先写下画面描述，再保存为灵感。', 'error'); $('#prompt').focus(); return; }
@@ -631,6 +672,7 @@ $('#generation-form').addEventListener('submit', async event => {
   event.preventDefault();
   if (state.referenceProcessing || state.referenceError) { message('#generation-message', state.referenceProcessing ? '请等待参考图压缩完成。' : '请重新选择或移除无法处理的参考图。', 'error'); return; }
   if (state.generating) return;
+  if (!$('#prompt').value.trim()) { message('#generation-message', '请先写下画面描述。', 'error'); $('#prompt').focus(); return; }
   if (state.sizeMode === 'custom' && !updateCustomSize()) { message('#generation-message', CUSTOM_SIZE_ERROR, 'error'); return; }
   state.generating = true; updateGenerateButton(); message('#generation-message', '正在提交创作…');
   const retrying = Boolean(state.requestId);
@@ -650,6 +692,7 @@ $('#generation-form').addEventListener('submit', async event => {
     if (job.generationQuota) { quotaRequest++; setQuota(job.generationQuota); }
     else refreshQuota().catch(error => toast(error.message));
     state.jobs.set(job.id, job); state.current = job.id; state.requestId = null;
+    $('#show-result').hidden = false;
     renderCurrent(); schedulePoll(); message('#generation-message', '任务已创建，离开页面后仍会继续处理。', 'success');
   } catch (error) { if (state.user && epoch === state.epoch) { message('#generation-message', error.message, 'error'); refreshQuota().catch(() => {}); } }
   finally { state.generating = false; updateGenerateButton(); }
@@ -682,6 +725,9 @@ $('#settings-form').addEventListener('submit', async event => {
   try {
     const result = await api('/config', { method: 'PUT', body: { endpoint: $('#endpoint').value.trim(), model: $('#model').value.trim(), apiKey: $('#api-key').value.trim() } });
     setConfig(result); message('#settings-message', '配置已加密保存。', 'success'); state.requestId = null;
+    if (returnToComposer && state.view === 'settings' && result.hasKey) {
+      showView('create'); $('#prompt').focus(); toastFixed('配置已加密保存。');
+    }
   } catch (error) { message('#settings-message', error.message, 'error'); }
   finally { button.disabled = false; }
 });

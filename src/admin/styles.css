@@ -4,3 +4,7 @@ header>div{min-width:0}#account{overflow:hidden;text-overflow:ellipsis;white-spa
 @media(max-width:700px){header{flex-wrap:wrap}header>div{max-width:100%}}
 /* Operate mode follows the same palette and controls as the creation tools. */
 nav a[aria-current=page]{color:var(--strgo-accent)}button.primary{color:var(--strgo-accent-ink)}header{min-height:76px}.cards{gap:16px}h1{letter-spacing:-.025em}.card strong{font-variant-numeric:tabular-nums}input,select{color:var(--strgo-text)}
+
+.admin-shortcuts {display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.admin-shortcuts a {display:inline-flex;align-items:center;color:var(--strgo-accent);background:var(--strgo-accent-soft);min-height:44px;padding:9px 14px;border-radius:10px;text-decoration:none;border:1px solid transparent}
+.admin-shortcuts a:hover {border-color:var(--strgo-accent)}

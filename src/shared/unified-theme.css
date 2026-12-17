@@ -107,3 +107,18 @@ html[data-strgo-product="classic"][data-strgo-theme="light"] :is(.section-intro>
   html[data-strgo-ui] {scroll-behavior:auto}
   html[data-strgo-ui] :is(button,a) {transition-duration:.01ms}
 }
+
+/* Keep form labels crisp and make the active control easy to follow. */
+html[data-strgo-ui="tool"] :is(.music-composer,.music-results,.composer,#create,.login-card,.auth-card,.post-card,.create-panel,.task-row,.asset-item) {
+  box-shadow:0 5px 22px #091a2a0b;
+}
+html[data-strgo-ui="tool"] :is(textarea,input:not([type="checkbox"]):not([type="radio"]),select):focus-visible {
+  outline:2px solid var(--strgo-accent);outline-offset:2px;box-shadow:0 0 0 5px var(--strgo-accent-soft)
+}
+html[data-strgo-ui="tool"] :is(.primary,.generate-button):not(:disabled) {font-weight:650}
+html[data-strgo-ui="tool"] :is(.primary,.generate-button):not(:disabled):hover {box-shadow:0 5px 16px color-mix(in srgb,var(--strgo-accent) 16%,transparent)}
+html[data-strgo-product="video"] .step-heading span {display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--strgo-accent-soft);color:var(--strgo-accent);font-weight:700}
+html[data-strgo-product="video"] #input-types [aria-pressed="true"] {background:var(--strgo-accent-soft);color:var(--strgo-accent);border-color:var(--strgo-accent)}
+html[data-strgo-product="video"] :is(.video-links a,#workflow-source) {color:var(--strgo-accent);text-underline-offset:4px}
+html[data-strgo-product="image"] #prompt {min-height:135px}
+@media(max-width:760px) {html[data-strgo-ui="tool"] :is(textarea,input[type="text"],input[type="password"],input[type="search"],select) {font-size:16px}}

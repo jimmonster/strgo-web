@@ -74,3 +74,19 @@ test('an assistant patch response arriving during manual editing preserves the h
     assert.equal(saved.body.revision, 3); assert.equal(saved.body.fields.prompt, '人工修改，保留这段文字');
   } finally { env.restore(); }
 });
+
+test('music starters populate only an empty style and switching to instrumental keeps lyrics', async () => {
+  const env = await fixture();
+  try {
+    const form = env.document.querySelector('#music-form');
+    form.elements.lyrics.value = '我的副歌';
+    form.querySelector('[data-style="0"]').click();
+    assert.match(form.elements.prompt.value, /钢琴/);
+    form.querySelector('[data-mode="instrumental"]').click();
+    assert.equal(form.querySelector('#song-lyrics').hidden, true);
+    form.querySelector('[data-mode="vocal"]').click();
+    assert.equal(form.elements.lyrics.value, '我的副歌');
+    await env.save();
+    assert.equal(env.calls.some(c => /quotes|submit/.test(c.path)), false);
+  } finally { env.restore(); }
+});

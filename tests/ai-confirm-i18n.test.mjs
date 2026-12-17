@@ -13,7 +13,7 @@ test('real music confirmation preserves the work title and quoted price in five 
  const musicForm=document.querySelector('#music-form');Object.defineProperty(musicForm,'elements',{value:{model_id:{value:'model-1'},local_only:{checked:false}}});
  const saved={id:'form-1',revision:3,fields:{title:'生成时长'}},state={session:{user:{id:'user'}},pendingMusic:null};
  const quote={id:'quote-1',units:60,locality:'cloud',currency:'CNY',max_cost_micro:1234560};
- const context={document,window:{},state,esc,costLabel,$:selector=>document.querySelector(selector),saveMusicForm:async()=>saved,client:{quote:async()=>quote},modal:html=>{const area=document.querySelector('#dialog-content');area.innerHTML=html;return area;},authDialog(){},submitMusic(){},uuid7(){return 'request';},toast(){}};
+ const context={document,window:{},state,esc,costLabel,$:selector=>document.querySelector(selector),readMusicForm:()=>({prompt:'Piano',instrumental:true}),saveMusicForm:async()=>saved,client:{quote:async()=>quote},modal:html=>{const area=document.querySelector('#dialog-content');area.innerHTML=html;return area;},authDialog(){},submitMusic(){},uuid7(){return 'request';},toast(){}};
  vm.runInNewContext(source.slice(start,end)+'\nglobalThis.run=generateMusic;',context);await context.run();
  const oldDocument=globalThis.document,oldLocation=globalThis.location;globalThis.document=document;globalThis.location={pathname:'/ai/music/'};
  try{

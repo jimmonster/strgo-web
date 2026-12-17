@@ -266,6 +266,7 @@ function eligible(element) {
   if (isWorkflowPage()) return !!element.closest('header, #auth, #studio, footer');
   if (isHubPage() || surface === 'classic') return true;
   if (surface === 'experience') return isArchivePage() || isNexusPage() || isMeowPage() || isPolyversePage() || /^\/(?:home|dance|360)\/?$/.test(path);
+  if (path.startsWith('/video/')) return !!element.closest('header, .page-heading, #input-types, #video-example, #extra-options summary, .step-heading, .workflow-label, #input-feedback, #workflow-summary');
   if (path.startsWith('/forum/')) return staticToast || !!element.closest('.skip, .topbar, #auth-view, #workspace, .mobile-bottom, dialog');
   if (path.startsWith('/image-playground/')) return staticToast || !!element.closest('.skip, .topbar, #auth-view, #workspace, #image-dialog');
   if (path.startsWith('/ai/')) return staticToast || aiCopy || !!element.closest('.skip, #app .initial-loading, .service-banner, .sidebar nav, .sidebar .brand-caption, .back-home, .topbar, .workspace-footer, #main .page-heading, #main .overview-heading, #main .overview-cards, #main .recent-panel > .panel-title, #main .quota-card, #main .history, #main .music-composer > .panel-title, #main .music-results > .panel-title, #music-form, .settings-grid, .settings-panel, #access-form') || (!!document.querySelector('#login-form, #access-form') && !!element.closest('#dialog-content'));

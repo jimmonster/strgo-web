@@ -124,3 +124,14 @@ dialog h2 { font-size: 19px; }
   #settings form { grid-template-columns: 1fr; }
   #load-catalog { font-size: 13px; }
 }
+#input-types,.prompt-tools,.video-links {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#input-types {margin:0 0 14px}
+#input-types [aria-pressed=true] {color:var(--strgo-accent-ink);border-color:var(--strgo-accent);background:var(--strgo-accent)}
+#extra-options {margin-top:14px;border-top:1px solid var(--strgo-border)}
+#extra-options summary {padding:12px 0;min-height:44px;cursor:pointer}
+.prompt-tools {justify-content:space-between;margin-top:6px}
+.prompt-tools .hint {margin:0 0 0 auto}
+#input-feedback:not(:empty) {color:var(--strgo-warning);font-size:15px;margin-bottom:12px}
+.video-links a {display:flex;align-items:center;min-height:44px}
+.video-links {flex-shrink:0}
+@media(max-width:560px) {.page-heading {flex-wrap:wrap}.video-links {width:100%;justify-content:space-between}}

@@ -26,6 +26,7 @@ export class StrgoAssistant extends HTMLElement {
   async configure({ client, scope = 'global', formId, revision, conversationId, beforeSend, fullPage = false }) {
     const version = ++this.version;
     this.controller?.abort(); this.client?.removeEventListener?.('auth-required', this.authHandler); this.client = client || new AIClient(); this.client.addEventListener?.('auth-required', this.authHandler); this.context = { scope, formId, revision, conversationId }; this.beforeSend = beforeSend; this.fullPage = fullPage;
+    this.quickDraft = this.quickPrompt = null;
     this.messages = []; this.busy = false; this.draft = null; this.pending = null; this.retryOf = null; this.recoverRun = null; this.activeRun = null; this.noticeSource = ''; this.models = []; this.render();
     if (!this.client.session) await this.client.refreshSession();
     if (version !== this.version) return;
@@ -35,6 +36,11 @@ export class StrgoAssistant extends HTMLElement {
     const available = m => m.available !== false && (!this.localOnly || m.locality === 'local');
     this.modelId = this.models.find(m => m.id === this.modelId && available(m))?.id || this.models.find(available)?.id || '';
     this.render();
+    if (this.client.session.user && !this.models.some(m => m.available !== false)) {
+      const link = document.createElement('a'); link.className = 'model-access'; link.href = '/ai/settings/';
+      link.textContent = '查看权限 ↗'; this.shadowRoot.querySelector('.privacy-choice').after(link);
+      this.localize();
+    }
     if (conversationId) await this.loadConversation(conversationId);
   }
   async loadConversation(id) {
@@ -69,7 +75,12 @@ export class StrgoAssistant extends HTMLElement {
     this.shadowRoot.querySelector('.dialog-close').onclick = () => this.shadowRoot.querySelector('dialog').close();
     this.shadowRoot.querySelectorAll('[data-quick]').forEach(button => { button.onclick = () => {
       const prompts = scope === 'music' ? ['根据当前音乐草稿，起草一版有画面感的中文歌词。', '优化当前风格描述，让编曲、情绪和节奏更清晰。', '解释音乐时长、BPM、调性和随机种子的作用。'] : scope === 'image' ? ['优化我当前的画面提示词，保留主体和创作意图。', '为当前画面提供三个构图建议。', '为当前画面描述适合的光线和色彩。'] : ['帮我梳理一个新的创作灵感。', '帮我构思一首温暖的中文流行歌曲。', '用简单的例子解释一个有趣的概念。'];
-      input.value = this.text(prompts[Number(button.dataset.quick)]); this.quickExplanation = scope === 'music' && Number(button.dataset.quick) === 2 ? input.value : ''; input.focus();
+      const suggestion = this.text(prompts[Number(button.dataset.quick)]);
+      const draft = input.value === this.quickPrompt ? this.quickDraft : input.value;
+      const next = draft ? `${suggestion}\n${draft}` : suggestion;
+      if (next.length > 8000) { input.focus(); return; }
+      this.quickDraft = draft; this.quickPrompt = input.value = next;
+      this.quickExplanation = scope === 'music' && Number(button.dataset.quick) === 2 ? next : ''; input.focus();
     }; });
     this.renderMessages(); this.renderModels(); this.setBusy(this.busy); this.localize();
   }

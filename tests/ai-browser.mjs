@@ -49,9 +49,9 @@ try {
     }
     return seen;
   }
-  await page.goto(origin + '/ai/tasks/'); await page.locator('tbody tr').first().waitFor();
-  assert.equal(await page.locator('tbody tr').count(), 24);
-  assert.equal((await collectPages('tbody tr td:first-child small')).size, 106);
+  await page.goto(origin + '/ai/tasks/'); await page.locator('.task-row').first().waitFor();
+  assert.equal(await page.locator('.task-row').count(), 24);
+  assert.equal((await collectPages('.task-row', 'data-task-id')).size, 106);
   await page.goto(origin + '/ai/assets/'); await page.locator('.asset-item').first().waitFor();
   assert.equal(await page.locator('.asset-item').count(), 24);
   assert.equal((await collectPages('.asset-item audio', 'src')).size, 106);
@@ -127,7 +127,7 @@ try {
     await page.setViewportSize({ width, height: 900 });
     for (const path of ['/ai/', '/ai/music/', '/ai/chat/', '/ai/assets/', '/ai/tasks/', '/ai/settings/', '/admin/ai/']) {
       await page.goto(origin + path); await page.locator('#main h1, #main .chat-layout').first().waitFor();
-      if (path === '/ai/tasks/') await page.locator('tbody tr').first().waitFor();
+      if (path === '/ai/tasks/') await page.locator('.task-row').first().waitFor();
       if (path === '/ai/assets/') await page.locator('.asset-item').first().waitFor();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
       assert.equal(overflow, false, `${width} ${path} overflow`);

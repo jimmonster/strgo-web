@@ -44,10 +44,23 @@ function lock() {
 }
 function updateButton() {
   const selected = workflows.find(item => item.id === $('#workflow').value);
+  $('#next-step').textContent = !online || !selected || submitting || processing ? ''
+    : selected.reference && !reference ? '请先添加参考图片。' : '';
   $('#generate').disabled = !user || !online || !selected || submitting || processing || (selected.reference && !reference);
+}
+for (const button of document.querySelectorAll('#workflow-kinds button')) {
+  button.onclick = () => {
+    const selected = workflows.find(item => item.id === $('#workflow').value);
+    const next = workflows.find(item => item.kind === button.dataset.kind && !item.reference)
+      || workflows.find(item => item.kind === button.dataset.kind);
+    if (!next || next.kind === selected?.kind) return;
+    $('#workflow').value = next.id; selectWorkflow(); $('#prompt').focus();
+  };
 }
 function selectWorkflow() {
   const selected = workflows.find(item => item.id === $('#workflow').value);
+  $('#workflow-kinds').hidden = !['image', 'video'].every(kind => workflows.some(item => item.kind === kind));
+  for (const button of document.querySelectorAll('#workflow-kinds button')) button.setAttribute('aria-pressed', String(button.dataset.kind === selected?.kind));
   setStatus('#workflow-description', selected?.description || '连接本机后会显示可用工作流。', !selected?.description);
   $('#reference-section').hidden = !selected?.reference;
   clearReference(); requestId = null; updateButton();

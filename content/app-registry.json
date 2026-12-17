@@ -17,10 +17,12 @@
       "en": "IMAGE STUDIO",
       "group": "创作工具",
       "route": "/image-playground/",
-      "description": "提示词、参考图、灵感库与私人作品。",
+      "description": "写下画面，或上传照片来修改。",
       "type": "image",
       "access": "需登录",
-      "symbol": "◈"
+      "symbol": "◈",
+      "action": "画一张图",
+      "keywords": "画图 画画 做图 出图 画张图 生成图片 生成一张图 图片生成 绘画 修图 改图 美颜 照片 壁纸 海报 头像 文生图 图生图 draw paint edit photo"
     },
     {
       "id": "C02",
@@ -28,10 +30,12 @@
       "en": "CREATIVE CHAT",
       "group": "创作工具",
       "route": "/ai/chat/",
-      "description": "整理想法，将选中的文字带入创作。",
+      "description": "提问题、写文案、整理思路。",
       "type": "chat",
       "access": "按授权使用",
-      "symbol": "✳"
+      "symbol": "✳",
+      "action": "问 AI",
+      "keywords": "聊天 聊一聊 提问 问问题 问个问题 写文章 写作 总结 翻译 聊聊 写代码 ask ai talk"
     },
     {
       "id": "C03",
@@ -39,10 +43,12 @@
       "en": "MUSIC STUDIO",
       "group": "创作工具",
       "route": "/ai/music/",
-      "description": "歌词、风格、时长与音乐任务。",
+      "description": "写一首歌，或制作纯音乐。",
       "type": "music",
       "access": "按授权使用",
-      "symbol": "≋"
+      "symbol": "≋",
+      "action": "做音乐",
+      "keywords": "音乐生成 作曲 歌词 作歌 写歌 写首歌 做首歌 做歌 生成音乐 生成歌曲 配乐 伴奏 歌曲 纯音乐 BGM song sound"
     },
     {
       "id": "C04",
@@ -50,10 +56,12 @@
       "en": "TERMINAL",
       "group": "创作工具",
       "route": "/terminal/",
-      "description": "个人工作区、多会话与 SSH 连接。",
+      "description": "运行命令，连接服务器。",
       "type": "terminal",
       "access": "需登录",
-      "symbol": "⌘"
+      "symbol": "⌘",
+      "action": "打开终端",
+      "keywords": "SSH 命令行 控制台 远程登录 服务器 远程连接 shell linux"
     },
     {
       "id": "C05",
@@ -61,10 +69,12 @@
       "en": "LOCAL WORKFLOW",
       "group": "管理",
       "route": "https://workflow.strgo.com/",
-      "description": "本机 ComfyUI 图像与视频工作流。",
+      "description": "在自己的电脑上生成图片和视频。",
       "type": "workflow",
       "access": "管理员 · 独立登录",
-      "symbol": "⌁"
+      "symbol": "⌁",
+      "action": "本地创作台",
+      "keywords": "本机生成 ComfyUI 本地工作流"
     },
     {
       "id": "C06",
@@ -72,10 +82,12 @@
       "en": "AI WORKSPACE",
       "group": "创作工具",
       "route": "/ai/",
-      "description": "现有 AI 空间的概览与用量入口。",
+      "description": "查看最近的创作和剩余额度。",
       "type": "overview",
-      "access": "已有页面",
-      "symbol": "↗"
+      "access": "公开浏览",
+      "symbol": "↗",
+      "action": "创作概览",
+      "keywords": "用量"
     },
     {
       "id": "C07",
@@ -83,10 +95,12 @@
       "en": "VIDEO STUDIO",
       "group": "创作工具",
       "route": "/video/",
-      "description": "文生视频、硬盘归档与在线播放。",
+      "description": "用文字、图片或视频开始创作。",
       "type": "video",
       "access": "管理员或明确授权",
-      "symbol": "▷"
+      "symbol": "▷",
+      "action": "做视频",
+      "keywords": "生成视频 视频生成 短片 短视频 动画 做个视频 文生视频 图生视频 图片转视频 配音 视频记录 下载视频 影片 movie animate"
     },
     {
       "id": "S01",
@@ -152,7 +166,8 @@
       "description": "猫咪角色、画廊与本地互动。",
       "type": "meow",
       "access": "本地体验",
-      "symbol": "♧"
+      "symbol": "♧",
+      "keywords": "猫猫 小猫 撸猫 cat"
     },
     {
       "id": "S07",
@@ -182,10 +197,12 @@
       "en": "PANORAMA 360",
       "group": "创作工具",
       "route": "/360/",
-      "description": "环顾校园全景，或导入本地与 AI 生图作品。",
+      "description": "直接看校园，或导入自己的图片。",
       "type": "panorama",
       "access": "公开体验",
-      "symbol": "◎"
+      "symbol": "◎",
+      "action": "看全景",
+      "keywords": "360 全景图 导入全景 校园 环视 VR panorama"
     },
     {
       "id": "S10",
@@ -196,7 +213,8 @@
       "description": "驾驶机甲对抗飞天蜘蛛与变异大蜈蚣。",
       "type": "survival",
       "access": "本地体验",
-      "symbol": "⋈"
+      "symbol": "⋈",
+      "keywords": "游戏 小游戏 打怪 打虫子 生存游戏 game"
     },
     {
       "id": "S11",
@@ -207,7 +225,8 @@
       "description": "四季浮岛、岛民共建、采集垂钓与云海航行。",
       "type": "floating-island",
       "access": "本地体验",
-      "symbol": "✿"
+      "symbol": "✿",
+      "keywords": "小游戏 种田 钓鱼 建造 小岛 game"
     },
     {
       "id": "N01",
@@ -215,10 +234,12 @@
       "en": "COMMUNITY",
       "group": "社区内容",
       "route": "/forum/",
-      "description": "会员广场、分类、发帖与我的帖子。",
+      "description": "看帖子、发帖、回复大家。",
       "type": "forum",
       "access": "需登录",
-      "symbol": "☷"
+      "symbol": "☷",
+      "action": "逛社区",
+      "keywords": "发帖 发贴 论坛 讨论 分享 评论 回帖 消息 通知 forum post"
     },
     {
       "id": "N02",
@@ -237,9 +258,9 @@
       "en": "UPDATES",
       "group": "社区内容",
       "route": "/updates/",
-      "description": "真实更新记录；没有内容时保留空态。",
+      "description": "查看网站更新和创作进展。",
       "type": "updates",
-      "access": "内容待补",
+      "access": "公开浏览",
       "symbol": "↻"
     },
     {
@@ -281,10 +302,12 @@
       "en": "ASSETS",
       "group": "我的工作区",
       "route": "/ai/assets/",
-      "description": "图像与音乐作品的统一视图，继续使用原模块权限。",
+      "description": "找回图片和音乐，预览或下载。",
       "type": "assets",
       "access": "需登录",
-      "symbol": "▧"
+      "symbol": "▧",
+      "action": "我的作品",
+      "keywords": "作品库 图片库 作品集 我生成的图片 下载图片 下载音乐 下载作品 历史作品 之前的图片 生成的图片 我的图片 我的音乐 我的歌 我的画 相册 成品 gallery download"
     },
     {
       "id": "U02",
@@ -292,10 +315,12 @@
       "en": "TASKS",
       "group": "我的工作区",
       "route": "/ai/tasks/",
-      "description": "图像、音乐与对话任务的统一状态入口。",
+      "description": "看生成进度，处理没完成的任务。",
       "type": "tasks",
       "access": "需登录",
-      "symbol": "◷"
+      "symbol": "◷",
+      "action": "任务中心",
+      "keywords": "查进度 看进度 生成进度 生成记录 历史记录 任务进度 生成到哪了 生成好了吗 失败 排队 取消任务 保存失败 progress history"
     },
     {
       "id": "U03",
@@ -303,10 +328,12 @@
       "en": "ACCOUNT",
       "group": "我的工作区",
       "route": "/ai/settings/",
-      "description": "共享账号、模块授权与额度。",
+      "description": "查看可用功能和剩余额度。",
       "type": "settings",
       "access": "需登录",
-      "symbol": "⚙"
+      "symbol": "⚙",
+      "action": "账号与权限",
+      "keywords": "账户 帐号 个人中心 查额度 剩余次数 账号设置 quota permissions"
     },
     {
       "id": "U04",
@@ -314,10 +341,12 @@
       "en": "SIGN IN",
       "group": "我的工作区",
       "route": "/ai/login/",
-      "description": "沿用共享账号与邀请码注册。",
+      "description": "用已有账号登录，或凭邀请码注册。",
       "type": "login",
-      "access": "已有入口",
-      "symbol": "↪"
+      "access": "公开浏览",
+      "symbol": "↪",
+      "action": "账号登录",
+      "keywords": "登陆 注册账号 注册 登录 sign up register login"
     },
     {
       "id": "A01",
@@ -325,10 +354,12 @@
       "en": "ADMIN",
       "group": "管理",
       "route": "/admin/",
-      "description": "账号、邀请码、社区、任务与运行状态。",
+      "description": "管理成员、邀请码和社区帖子。",
       "type": "admin",
       "access": "管理员",
-      "symbol": "⊞"
+      "symbol": "⊞",
+      "action": "全站管理",
+      "keywords": "邀请成员 创建邀请码 后台 用户管理 封禁"
     },
     {
       "id": "N07",
@@ -336,9 +367,9 @@
       "en": "CLASSIC HOME",
       "group": "社区内容",
       "route": "/",
-      "description": "保留当前数字宇宙主页与原锚点。",
+      "description": "浏览项目、交互实验和作者介绍。",
       "type": "classic",
-      "access": "保留原入口",
+      "access": "公开浏览",
       "symbol": "⌂"
     },
     {
@@ -347,10 +378,12 @@
       "en": "AI ADMIN",
       "group": "管理",
       "route": "/admin/ai/",
-      "description": "模型连接、成员授权、节点、预算与审计。",
+      "description": "管理模型、成员权限和预算。",
       "type": "admin",
       "access": "管理员 · 需二次验证",
-      "symbol": "⊞"
+      "symbol": "⊞",
+      "action": "AI 模型与权限",
+      "keywords": "模型设置 开通权限 授权管理 模型管理 费用"
     }
   ],
   "screens": [

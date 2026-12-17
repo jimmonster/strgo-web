@@ -3120,3 +3120,11 @@ dialog label {
 .quick-messages article p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0 0; }
 
 .quick-chat .checkbox input { width: auto; flex: 0 0 auto; }
+.music-starters {display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.music-starters button,.music-access {display:inline-flex;align-items:center;padding:9px 12px;min-height:44px;color:var(--strgo-accent);background:var(--strgo-accent-soft);border:1px solid transparent;border-radius:10px;font-size:14px}
+.music-starters button:hover {border-color:var(--strgo-accent)}
+.music-access,#music-login {margin-bottom:16px}
+.music-starters[hidden],#song-lyrics[hidden] {display:none}
+#song-details summary {cursor:pointer;min-height:44px;display:flex;align-items:center}
+#song-details summary::before {content:'＋';margin-right:8px}
+#song-details[open] summary::before {content:'−'}

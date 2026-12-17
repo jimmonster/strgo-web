@@ -45,11 +45,26 @@ export function writePreferences(storage, userId, value, entries) {
   storage.setItem('strgo:hub:v1:' + (userId || 'guest'), JSON.stringify(sanitizePreferences(value, entries)));
 }
 
+// Cache translations per registry object. Typing should only compare strings.
+const searchIndex = new WeakMap();
+const normalize = value => (value || '').normalize('NFKC').toLowerCase().trim();
+function searchable(entry) {
+  if (!searchIndex.has(entry)) {
+    const labels = [entry.name, entry.action, entry.description].filter(Boolean);
+    const words = [entry.en, entry.route, entry.keywords, ...SUPPORTED_LOCALES.flatMap(locale => labels.map(label => translate(label, locale)))];
+    searchIndex.set(entry, normalize(words.join(' ')));
+  }
+  return searchIndex.get(entry);
+}
+
 export function filterEntries(entries, { role, query = '', group = '全部', favorites = [] } = {}) {
-  const needle = query.trim().toLocaleLowerCase();
+  const raw = normalize(query);
+  const request = raw.replace(/^(?:我想要?|我要|帮我|请帮我|我想请你|怎么才能|怎么|如何|在哪里|在哪)/, '')
+    .replace(/(?:在哪[里儿]?|怎么[用看做]|[呢吗呀啊吧]|[?！!。])+$/, '').trim() || raw;
+  const terms = request.split(/\s+/);
   return entries.filter(e => (role === 'admin' || e.group !== '管理')
     && (group === '全部' || (group === '我的收藏' ? favorites.includes(e.id) : e.group === group))
-    && [e.name, e.en, e.description, e.route, ...SUPPORTED_LOCALES.flatMap(locale => [translate(e.name, locale), translate(e.description, locale)])].join(' ').toLocaleLowerCase().includes(needle));
+    && (!raw || terms.every(term => searchable(e).includes(term))));
 }
 
 export function safeReturnPath(value, fallback = '/hub/') {

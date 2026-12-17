@@ -609,3 +609,4 @@ header .brand-symbol,.message-actions button:last-child,.ai>.avatar {color:var(-
 .send:hover,.primary:hover {background:var(--strgo-accent);filter:brightness(.94)}
 .notice,.partial {color:var(--strgo-warning)}
 .privacy-choice input {accent-color:var(--strgo-accent)}
+.model-access {display:flex;align-items:center;min-height:44px;padding:4px 16px;color:var(--strgo-accent,#79f8cb)}

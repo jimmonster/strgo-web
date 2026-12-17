@@ -147,3 +147,25 @@ test('clearing a session removes admin data and rejects delayed reference restor
   assert.equal(env.document.querySelector('#enabled').textContent, '');
   assert.equal(env.app.references.image[0], null);
 });
+
+test('input type shortcuts keep drafts, exclude incompatible templates and never create jobs', () => {
+  const { document, requests } = fixture();
+  const prompt = document.querySelector('#prompt');
+  prompt.value = '保留原描述'; prompt.oninput();
+  document.querySelector('[data-input-type="text"]').click();
+  assert.equal(document.querySelector('#workflow').value, 'text');
+  assert.equal(document.querySelectorAll('#workflow option').length, 1);
+  assert.equal(document.querySelector('#media-hint').hidden, true);
+  document.querySelector('[data-input-type="image"]').click();
+  assert.equal(prompt.value, '保留原描述');
+  document.querySelector('[data-input-type="video"]').click();
+  assert.equal(document.querySelector('#workflow').value, 'motion');
+  assert.equal(requests.length, 0);
+});
+
+test('missing video is identified as a video, not an audio reference', () => {
+  const { document, app, select } = fixture();
+  select('motion'); app.references.image[0] = { name:'a', url:'/image' }; app.prepareJob();
+  assert.match(document.querySelector('#input-feedback').textContent, /参考视频 1/);
+  assert.equal(document.querySelector('#confirm').open, undefined);
+});

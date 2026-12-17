@@ -14,6 +14,7 @@ export function initialAssistantLocale() {
 export function assistantText(source,locale) {
   if(locale==='zh-CN' || typeof source!=='string') return source;
   const match=source.match(/^(\s*)([\s\S]*?)(\s*)$/),key=match[2];
+  if(key==='查看权限 ↗') return ({en:'View access ↗','zh-TW':'查看權限 ↗',ja:'権限を確認 ↗',ko:'권한 확인 ↗'})[locale] || source;
   let value=(dictionaries[locale]||tables.en)[key];
   if(value===undefined){const m=key.match(/^今日剩余 (\d+) 次$/);if(m)value={en:`${m[1]} chats left today`,'zh-TW':`今日剩餘 ${m[1]} 次`,ja:`本日の残り ${m[1]} 回`,ko:`오늘 남은 횟수 ${m[1]}회`}[locale];}
   return value===undefined ? source : match[1]+value+match[3];

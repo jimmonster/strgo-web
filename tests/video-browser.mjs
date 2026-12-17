@@ -109,6 +109,7 @@ try {
   await page.locator('[data-close=settings]').click();
   await duration.selectOption('6');
   await resolution.selectOption('1');
+  if (!await page.locator('#fields [name=seed]').isVisible()) await page.locator('#extra-options summary').click();
   await page.fill('#fields [name=seed]', '123456');
   for (let index = 0; index < 9; index++) await page.locator('#image-slots input[type=file]').nth(index).setInputFiles(imageFile('image-' + index + '.png'));
   for (let index = 0; index < 3; index++) await page.locator('#audio-slots input[type=file]').nth(index).setInputFiles(audioFile('audio-' + index + '.wav'));
@@ -178,7 +179,8 @@ try {
   assert.equal(await page.locator('#fields [name=resolution]').inputValue(), '1');
   assert.equal(await page.locator('#fields [name=seed]').inputValue(), '123456');
   await login('video_member'); await page.reload(); await page.locator('#create:not([hidden])').waitFor();
-  await page.click('#open-settings'); assert.equal(await page.locator('#admin').isVisible(), false);
+  assert.equal(await page.locator('#open-settings').isVisible(), false);
+  assert.equal(await page.locator('#admin').isVisible(), false);
   assert.equal((await context.request.get(preview.origin + '/api/image/admin/video/config')).status(), 403);
   assert.equal((await context.request.get(preview.origin + url)).status(), 404);
   await login('other_member'); await page.reload();

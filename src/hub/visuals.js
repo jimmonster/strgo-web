@@ -13,4 +13,104 @@ else if(t==='swarmera'||t==='survival')shape='<g fill="#345445" stroke="#95dca0"
 else shape='<circle cx="162" cy="105" r="54" fill="#050c12" stroke="'+k[0]+'" stroke-width="2"/><g fill="none" stroke="'+k[0]+'"><ellipse cx="162" cy="109" rx="118" ry="26" transform="rotate(-24 162 109)"/><ellipse cx="162" cy="109" rx="103" ry="19" transform="rotate(-24 162 109)" opacity=".5"/><ellipse cx="162" cy="109" rx="129" ry="33" transform="rotate(-24 162 109)" opacity=".25"/></g>';
 return `<svg viewBox="0 0 320 220" role="img" aria-label="${esc(get(t)?.name||'创作')}视觉示意"><defs><radialGradient id="g-${t}"><stop stop-color="${k[1]}"/><stop offset="1" stop-color="#0c141f"/></radialGradient></defs><rect width="320" height="220" fill="url(#g-${t})"/><g opacity=".35" fill="${k[0]}">${Array.from({length:20},(_,i)=>`<circle cx="${(i*53+29)%320}" cy="${(i*37+13)%220}" r="${i%3===0?1.2:.6}"/>`).join('')}</g>${shape}</svg>`}
 
-export function startOrbit(c,motion='auto'){if(!c)return ()=>{};let raf=0,pointer={x:0,y:0};const ctx=c.getContext('2d');if(!ctx)return ()=>{};const box=c.getBoundingClientRect(),w=box.width,h=box.height,scale=Math.min(devicePixelRatio||1,1.5);c.width=w*scale;c.height=h*scale;ctx.scale(scale,scale);let t=0;const reduced=motion==='off'||matchMedia('(prefers-reduced-motion: reduce)').matches;const draw=()=>{ctx.clearRect(0,0,w,h);const cx=w*.53+pointer.x*12,cy=h*.52+pointer.y*8,R=Math.min(w*.29,h*.31);let halo=ctx.createRadialGradient(cx,cy,0,cx,cy,R*1.7);halo.addColorStop(0,'#23524470');halo.addColorStop(.6,'#17483c20');halo.addColorStop(1,'#070b1000');ctx.fillStyle=halo;ctx.fillRect(0,0,w,h);for(let i=0;i<100;i++){let x=(i*239.1)%w,y=(i*163.4)%h;ctx.fillStyle=i%7===0?'#a5d7cf90':'#6baca038';ctx.fillRect(x,y,i%7===0?2:1,1)}let sphere=ctx.createRadialGradient(cx-R*.3,cy-R*.4,R*.05,cx,cy,R*.83);sphere.addColorStop(0,'#b4e3cf');sphere.addColorStop(.18,'#619e8a');sphere.addColorStop(.43,'#244f48');sphere.addColorStop(.75,'#0b171e');sphere.addColorStop(1,'#060b12');ctx.fillStyle=sphere;ctx.beginPath();ctx.arc(cx,cy,R*.78,0,Math.PI*2);ctx.fill();for(let ring=0;ring<6;ring++){let last=null;for(let i=0;i<=180;i++){let a=i/180*Math.PI*2+t*.07,rad=R*(1+ring*.08),x=Math.cos(a)*rad,y=Math.sin(a)*rad*.35,z=Math.sin(a);const rot=-.5+Math.sin(t*.1)*.08;let px=cx+x*Math.cos(rot)-y*Math.sin(rot),py=cy+x*Math.sin(rot)+y*Math.cos(rot);if(z<0&&Math.hypot(px-cx,py-cy)<R*.78){last=null;continue}if(last){ctx.strokeStyle=ring===0?'#b5ffe6bb':`rgba(113,239,195,${.47-ring*.065})`;ctx.lineWidth=ring===0?1.7:.6;ctx.beginPath();ctx.moveTo(...last);ctx.lineTo(px,py);ctx.stroke()}last=[px,py];if(i%12===0){ctx.fillStyle='#8fffdac0';ctx.beginPath();ctx.arc(px,py,ring===0?2.1:.9,0,7);ctx.fill()}}}ctx.strokeStyle='#6cb59944';ctx.lineWidth=.7;for(let j=0;j<7;j++){ctx.beginPath();ctx.ellipse(cx,cy,R*.78,R*.78*Math.abs(Math.cos(j/7*Math.PI+t*.02)),.5,0,7);ctx.stroke()}t+=.02;if(!reduced&&!document.hidden)raf=requestAnimationFrame(draw)};draw();const move=e=>{const r=c.getBoundingClientRect();pointer={x:(e.clientX-r.left)/r.width-.5,y:(e.clientY-r.top)/r.height-.5}};c.addEventListener('pointermove',move);return ()=>{cancelAnimationFrame(raf);c.removeEventListener('pointermove',move)}}
+// Render the detailed sky once per size. Only the small orbiting lights move.
+export function startOrbit(canvas, motion = 'auto') {
+  const ctx = canvas?.getContext('2d');
+  if (!ctx) return () => {};
+  const sky = document.createElement('canvas'), paint = sky.getContext('2d');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const tau = 2 * Math.PI;
+  let w, h, radius, x, y, frame, last = 0, visible = true;
+  const circle = (c, x, y, r, fill) => {
+    c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, tau); c.fill();
+  };
+  function gradient(g, stops) {
+    for (const [offset, color] of stops) g.addColorStop(offset, color);
+    return g;
+  }
+  function glow(c, x, y, r, color) {
+    circle(c, x, y, r, gradient(c.createRadialGradient(x, y, 0, x, y, r), [[0, color], [1, color.slice(0, 7) + '00']]));
+  }
+  function rings(front) {
+    paint.save(); paint.translate(x, y); paint.rotate(-.32);
+    const color = gradient(paint.createLinearGradient(-2.4 * radius, 0, 2.4 * radius, 0), [
+      [0, '#6bb5ff'], [.25, '#c7f8ff'], [.52, '#faffed'], [.75, '#f3d9fe'], [1, '#ad8eff']
+    ]);
+    for (const [distance, width, alpha] of [[1.44,.06,.22],[1.58,.14,.42],[1.69,.025,.96],[1.78,.04,.58],[1.91,.009,.76],[2.24,.009,.42],[2.7,.006,.27]]) {
+      paint.strokeStyle = color; paint.globalAlpha = alpha;
+      paint.lineWidth = Math.max(.6, radius * width); paint.beginPath();
+      paint.ellipse(0, 0, radius * distance, radius * distance * .23, 0, front ? 0 : Math.PI, front ? Math.PI : tau);
+      paint.stroke();
+    }
+    paint.restore();
+  }
+  function renderSky() {
+    let seed = 177;
+    const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+    paint.clearRect(0, 0, w, h);
+    glow(paint, x + radius, y, radius * 3.7, '#7743dd70');
+    glow(paint, x - radius, y, radius * 2.38, '#52f9e77a');
+    for (let i = 0; i < Math.min(490, w * h / 540); i++) {
+      const sx = random() * w, sy = random() * h, bright = i % 17 === 0;
+      paint.globalAlpha = .2 + random() * .74;
+      circle(paint, sx, sy, bright ? 1.1 : .3 + random() * .56, '#edffff');
+      if (bright) {
+        glow(paint, sx, sy, 8, '#b6ecff67');
+        paint.fillRect(sx - 3, sy - .35, 6, .7); paint.fillRect(sx - .35, sy - 4, .7, 8);
+      }
+    }
+    paint.globalAlpha = 1;
+    rings(false);
+    paint.save(); paint.translate(x, y); paint.scale(radius, radius); paint.rotate(-.32);
+    circle(paint, 0, 0, 1, gradient(paint.createLinearGradient(-.6, -.8, .55, .87), [
+      [0, '#f2ffed'], [.14, '#9afde4'], [.4, '#38bcca'], [.69, '#4777c2'], [.84, '#50549c'], [1, '#2e255b']
+    ]));
+    paint.clip();
+    for (let i = 0; i < 116; i++) {
+      const band = random() * 2 - 1, bend = .08 + random() * .1;
+      paint.lineWidth = .002 + random() ** 4 * .055;
+      paint.strokeStyle = i % 3 === 0 ? '#4753b1' : '#deffed';
+      paint.globalAlpha = .035 + random() * .18;
+      paint.beginPath(); paint.moveTo(-1.1, band);
+      paint.bezierCurveTo(-.5, band + bend, .56, band + bend * 1.15, 1.1, band); paint.stroke();
+    }
+    paint.globalAlpha = 1;
+    circle(paint, 0, 0, 1, gradient(paint.createRadialGradient(-.43, -.62, .1, -.5, -.63, 1.68), [
+      [0, '#e8fffe00'], [.47, '#15234911'], [.74, '#0d143cbd'], [1, '#0d1030f7']
+    ]));
+    circle(paint, 0, 0, 1, gradient(paint.createRadialGradient(0, 0, .79, 0, 0, 1), [[0, '#83eaff00'], [.9, '#83eaff25'], [1, '#c2ffffab']]));
+    paint.restore(); rings(true);
+    const mx = x + radius * 1.78, my = y + radius * .56, mr = radius * .185;
+    circle(paint, mx, my, mr, gradient(paint.createRadialGradient(mx - mr * .55, my - mr * .65, 0, mx, my, mr), [[0, '#fff8de'], [.45, '#fec68f'], [1, '#b168ad']]));
+  }
+  function draw(time = 0) {
+    cancelAnimationFrame(frame);
+    const moving = visible && motion !== 'off' && !reduced.matches && !document.hidden;
+    if (!time || time - last > 40) {
+      last = time; ctx.clearRect(0, 0, w, h); ctx.drawImage(sky, 0, 0, w, h);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(-.32);
+      for (const [distance, phase, speed] of [[2.24,2.73,.00019],[2.7,5.73,.00013],[1.78,.98,.00024]]) {
+        const angle = phase + time * speed, px = Math.cos(angle) * radius * distance, py = Math.sin(angle) * radius * distance * .23;
+        if (py < 0 && Math.hypot(px, py) < radius) continue;
+        glow(ctx, px, py, 10, '#96f3ffbc'); circle(ctx, px, py, 2.2, '#f7fffc');
+      }
+      ctx.restore();
+    }
+    if (moving) frame = requestAnimationFrame(draw);
+  }
+  function resize() {
+    const box = canvas.getBoundingClientRect(), scale = Math.min(devicePixelRatio || 1, 2);
+    if (!box.width || !box.height) return;
+    w = box.width; h = box.height; x = w * .55; y = h * .49; radius = Math.min(w * .205, h * .344);
+    sky.width = canvas.width = Math.round(w * scale); sky.height = canvas.height = Math.round(h * scale);
+    ctx.scale(scale, scale); paint.scale(scale, scale); renderSky(); draw();
+  }
+  const onMotionChange = () => draw();
+  const observer = new ResizeObserver(resize);
+  const visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; draw(); });
+  observer.observe(canvas); visibility.observe(canvas); reduced.addEventListener('change', onMotionChange);
+  resize();
+  return () => {
+    cancelAnimationFrame(frame); observer.disconnect(); visibility.disconnect(); reduced.removeEventListener('change', onMotionChange);
+  };
+}

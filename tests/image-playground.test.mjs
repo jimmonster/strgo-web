@@ -571,3 +571,13 @@ test('Panorama creation link prefills a 2:1 draft and waits for explicit generat
   assert.equal(env.requests.some(r=>r.method==='POST' && r.url==='/api/image/jobs'),false);
   env.close();
 });
+
+test('a sample is reversible and does not send the draft for generation', async () => {
+  const env = await environment({ loggedIn:true });
+  env.input('#prompt', '我的原文'); env.click('#example-prompt'); env.click('#example-prompt');
+  assert.notEqual(env.document.querySelector('#prompt').value, '我的原文');
+  env.click('#undo-example');
+  assert.equal(env.document.querySelector('#prompt').value, '我的原文');
+  assert.equal(env.document.querySelector('#undo-example').hidden, true);
+  assert.equal(env.requests.some(r => r.method === 'POST' && r.url.endsWith('/jobs')), false);
+});

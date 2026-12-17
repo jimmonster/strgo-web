@@ -91,6 +91,7 @@ function closeViewer() {
   if (previousFocus && gallery.contains(previousFocus) && previousFocus.isConnected) previousFocus.focus();
   else $('#items-heading').focus();
 }
+$('#try-campus').addEventListener('click', () => openPanorama(campus));
 $('#back-to-gallery').addEventListener('click', closeViewer);
 
 function status(text, error = false) {

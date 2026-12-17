@@ -17,7 +17,7 @@ const fieldLabels = { first_frame: '首帧', last_frame: '尾帧', prompt_simple
 let catalog = [], enabledWorkflows = [], catalogBusy = false;
 let session, workflows = [], allowed = false, ready = false, pending, sending = false;
 let offset = 0, latest = '', serial = 0, timer, keyRevision = 0;
-let memberSearchRevision = 0;
+let memberSearchRevision = 0, inputType = 'all';
 
 function node(tag, text, attributes = {}) {
   const element = document.createElement(tag);
@@ -44,13 +44,39 @@ function preferenceKey() { return 'strgo:video:settings:' + session.user.id; }
 function preferences() {
   try { const saved = JSON.parse(localStorage.getItem(preferenceKey()) || '{}'); return saved && typeof saved === 'object' ? saved : {}; } catch { return {}; }
 }
-function updatePromptCount() { $('prompt-count').textContent = $('prompt').value.length + ' / ' + $('prompt').maxLength; }
+function updatePromptCount() {
+  $('prompt-count').textContent = $('prompt').value.length + ' / ' + $('prompt').maxLength;
+  $('video-example').hidden = !!$('prompt').value || promptField()?.name !== 'prompt';
+}
+const inputTypes = { all: '全部', text: '只写文字', image: '用图片', video: '用视频', audio: '用音频' };
+function supportsInput(workflow, kind) {
+  if (kind === 'all') return true;
+  if (kind === 'text') return workflow.fields.some(f => f.name === 'prompt' && f.kind === 'text')
+    && !workflow.fields.some(f => f.required && Object.hasOwn(references, f.kind));
+  return workflow.fields.some(f => f.kind === kind);
+}
+function renderInputTypes() {
+  const kinds = Object.keys(inputTypes).filter(kind => workflows.some(w => supportsInput(w, kind)));
+  if (!kinds.includes(inputType)) inputType = 'all';
+  $('input-types').hidden = kinds.length < 3 || workflows.length < 2;
+  if ($('input-types').hidden) inputType = 'all';
+  $('input-types').replaceChildren(...kinds.map(kind => {
+    const button = node('button', inputTypes[kind], { type: 'button', 'data-input-type': kind, 'aria-pressed': String(kind === inputType) });
+    button.onclick = () => {
+      saveParameterPreferences(); inputType = kind; $('workflow-search').value = '';
+      renderWorkflowOptions(); pending = null; renderFields(); saveParameterPreferences();
+    };
+    return button;
+  }));
+}
 function renderWorkflowOptions(selected = $('workflow').value) {
+  renderInputTypes();
   const query = $('workflow-search').value.trim().toLowerCase();
-  const matches = workflows.filter(item => (item.title + ' ' + item.id).toLowerCase().includes(query));
+  const matches = workflows.filter(item => supportsInput(item, inputType) && (item.title + ' ' + item.id).toLowerCase().includes(query));
   $('workflow').replaceChildren(...(matches.length ? matches.map(entry => option(entry.id, entry.title)) : [option('', '没有匹配的工作流')]));
   $('workflow').disabled = !matches.length;
-  if (matches.some(item => item.id === selected)) $('workflow').value = selected;
+  $('workflow').value = matches.some(item => item.id === selected) ? selected : matches[0]?.id || '';
+  $('generate-button').disabled = !matches.length;
 }
 function integerChoices(field) {
   if (field.kind !== 'integer') return null;
@@ -106,7 +132,8 @@ function renderFields() {
     }
   }
   $('extra-fields').replaceChildren(...extra.map(field => control(field)));
-  $('extra-fields').hidden = !extra.length;
+  $('extra-options').hidden = !extra.length;
+  $('extra-options').open = extra.some(field => field.required);
   const savedValues = saved.byWorkflow?.[workflow?.id] || (saved.workflowId === workflow?.id ? saved.values : null);
   if (savedValues && typeof savedValues === 'object') {
     for (const input of parameterInputs()) {
@@ -115,6 +142,7 @@ function renderFields() {
     }
   }
   const prompt = promptField();
+  $('input-feedback').textContent = '';
   $('prompt-section').hidden = !prompt;
   $('prompt').required = !!prompt?.required;
   $('prompt').maxLength = Math.min(100000, prompt?.max_length || 20000);
@@ -124,13 +152,18 @@ function renderFields() {
   $('prompt').value = saved.drafts?.[workflow?.id] || '';
   updatePromptCount();
   const counts = Object.entries(references).map(([kind]) => [kind, workflow?.fields.filter(field => field.kind === kind).length || 0]);
-  $('workflow-summary').textContent = workflow ? counts.filter(([,count]) => count).map(([kind,count]) => count + ' 个' + mediaLabels[kind]).join(' · ') || '纯文本生成，无需参考素材' : '请先在设置中启用工作流';
+  const required = workflow?.fields.filter(field => field.required && Object.hasOwn(references, field.kind)) || [];
+  $('media-hint').hidden = !counts.some(([,count]) => count);
+  $('workflow-summary').textContent = !workflow ? (workflows.length ? '没有匹配的工作流' : '暂无可用视频工作流。')
+    : required.length ? '必填素材 · ' + required.map(mediaLabel).join('、')
+    : $('media-hint').hidden ? '纯文本生成，无需参考素材' : '参考素材可以不填。';
   $('workflow-source').hidden = !workflow;
   if (workflow) $('workflow-source').href = workflow.url;
   $('generate-button').textContent = workflow?.id.startsWith('indextts') ? '生成配音' : '开始生成';
   renderSlots();
 }
 function saveParameterPreferences() {
+  if (!activeWorkflow()) return;
   try {
     const values = Object.fromEntries([...parameterInputs()].map(input => [input.name, input.value]));
     const saved = preferences(), workflowId = activeWorkflow()?.id;
@@ -143,7 +176,7 @@ async function loadWorkflows() {
   if (session?.user?.id !== owner) return;
   workflows = data.workflows; allowed = data.allowed; ready = data.ready;
   $('create').hidden = !allowed;
-  notice(!allowed ? '此账号尚未获得生成权限。已保存的视频仍可播放。' : !workflows.length ? '暂无可用视频工作流。' : !ready ? '请在设置中配置接口密钥。' : '');
+  notice(!allowed ? '此账号尚未获得生成权限。已保存的视频仍可播放。' : !workflows.length || !ready ? setupMessage() : '');
   $('workflow').disabled = !workflows.length;
   renderWorkflowOptions(previous?.id || preferences().workflowId);
   const selected = previous?.id || preferences().workflowId;
@@ -190,6 +223,13 @@ async function selectReference(kind, slot, file) {
     notice(error.message); renderSlots();
   }
 }
+function mediaLabel(field) {
+  return fieldLabels[field.name] || mediaLabels[field.kind] + ' ' + (field.slot + 1);
+}
+function setupMessage() {
+  if (session.user.role !== 'admin') return '请联系管理员开通视频服务。';
+  return workflows.length ? '请在设置中配置接口密钥。' : '请先在设置中启用工作流';
+}
 function renderSlots() {
   for (const [kind, records] of Object.entries(references)) {
     const fields = activeWorkflow()?.fields.filter(field => field.kind === kind) || [];
@@ -197,7 +237,7 @@ function renderSlots() {
     $(kind + '-limit').textContent = '（最多 ' + fields.length + ' 份）';
     const slots = fields.map(field => {
       const slot = field.slot, record = records[slot];
-      const label = (fieldLabels[field.name] || mediaLabels[kind] + ' ' + (slot + 1)) + (field.required ? ' · 必填' : '');
+      const label = mediaLabel(field) + (field.required ? ' · 必填' : '');
       const container = node('div', null, { class: 'media-slot' + (record?.uploading ? ' uploading' : ''), 'data-kind': kind, 'data-slot': slot });
       const button = node('button', null, { type: 'button', class: 'slot-button' + (record ? ' has-file' : ''), 'aria-label': (record ? '预览' : '导入') + label });
       const input = node('input', null, { type: 'file', hidden: '', accept: field.accept?.join(',') || (kind === 'image' ? 'image/jpeg,image/png,image/webp' : kind === 'video' ? 'video/mp4,video/webm' : 'audio/mpeg,audio/wav,audio/flac,audio/mp4') });
@@ -291,15 +331,19 @@ function scalarValues() {
 function prepareJob() {
   const workflow = activeWorkflow();
   if (!allowed) return;
-  if (!workflow) { notice('暂无可用视频工作流。'); return; }
+  if (!workflow) { notice(workflows.length ? '没有匹配的工作流' : setupMessage()); $('workflow-search').focus(); return; }
   if (!ready) {
-    notice('请在设置中配置接口密钥。');
+    notice(setupMessage());
     if (session.user.role === 'admin') openSettings();
     return;
   }
+  $('input-feedback').textContent = '';
+  if (promptField()?.required && !$('prompt').value.trim()) {
+    $('input-feedback').textContent = '请填写必填内容。'; $('prompt').focus(); return;
+  }
   if (promptField() && !$('prompt').reportValidity()) return;
   for (const input of parameterInputs()) {
-    if (!input.checkValidity()) { input.reportValidity(); return; }
+    if (!input.checkValidity()) { if (input.closest('details')) input.closest('details').open = true; input.reportValidity(); return; }
   }
   const picks = [];
   for (const [kind, records] of Object.entries(references)) {
@@ -307,8 +351,12 @@ function prepareJob() {
       const field = mediaField(kind, slot), record = records[slot];
       if (!field) continue;
       if (record?.uploading) { notice('请等参考素材完成服务器缓存后再生成。'); return; }
-      if (record && !field) { notice('当前接口不支持' + (kind === 'image' ? '参考图 ' : '音频 ') + (slot + 1) + '，请删除该素材或更换接口。'); return; }
-      if (!record && field?.required) { notice('请导入必填素材' + (kind === 'image' ? '参考图 ' : '音频 ') + (slot + 1) + '。'); return; }
+      if (!record && field.required) {
+        const message = '请导入必填素材 · ' + mediaLabel(field);
+        notice(message); $('input-feedback').textContent = message;
+        $(kind + '-slots').querySelector(`[data-slot="${slot}"] .slot-button`)?.focus();
+        return;
+      }
       if (record) picks.push({ name: field.name, kind, slot, record });
     }
   }
@@ -532,6 +580,7 @@ async function openSettings() {
 }
 function clearPrivate() {
   ++serial; $('jobs').replaceChildren(); latest = ''; pending = null;
+  $('archive-link').hidden = $('open-settings').hidden = true; inputType = 'all';
   session = null; allowed = ready = false; workflows = []; catalog = []; enabledWorkflows = [];
   $('admin').hidden = true; $('enabled').replaceChildren(); $('catalog-list').replaceChildren();
   $('catalog-panel').hidden = true; clearMemberResults(); pendingGrants.clear(); updateGrantSelection();
@@ -546,7 +595,7 @@ function clearPrivate() {
   }
   $('create').hidden = $('archive').hidden = true;
 }
-function signIn() { notice(''); $('notice').replaceChildren(node('a', '登录 STRGO', { href: '/ai/login/?next=%2Fvideo%2F' })); $('notice').hidden = false; }
+function signIn() { notice(''); $('notice').replaceChildren(node('a', '登录 STRGO', { href: '/ai/login/?next=%2Fvideo%2F' + (location.hash === '#archive' ? '%23archive' : '') })); $('notice').hidden = false; }
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => $(button.dataset.close).close();
 $('preview').addEventListener('close', () => {
   if (!$('preview').open) closePreview();
@@ -561,6 +610,12 @@ $('settings').addEventListener('close', () => {
 $('open-settings').onclick = openSettings;
 $('workflow').onchange = () => { pending = null; renderFields(); saveParameterPreferences(); };
 $('workflow-search').oninput = () => { saveParameterPreferences(); renderWorkflowOptions(); pending = null; renderFields(); };
+$('video-example').onclick = () => {
+  if ($('prompt').value || promptField()?.name !== 'prompt') return;
+  const sample = '小船划过清晨的湖面，薄雾渐渐散开，镜头缓慢向前移动。';
+  $('prompt').value = (window.strgoI18n?.translate(sample) || sample).slice(0, $('prompt').maxLength);
+  $('prompt').oninput(); $('prompt').focus();
+};
 $('prompt').oninput = () => { updatePromptCount(); saveParameterPreferences(); };
 $('fields').oninput = event => { if (event.target.name) saveParameterPreferences(); };
 $('member-query').oninput = clearMemberResults;
@@ -598,8 +653,9 @@ $('save-settings').onclick = () => {
 async function start() {
   try {
     session = await request('/api/image/session'); if (!session.user) { signIn(); return; }
-    $('archive').hidden = false; $('admin').hidden = session.user.role !== 'admin';
+    $('archive-link').hidden = $('archive').hidden = false; $('open-settings').hidden = $('admin').hidden = session.user.role !== 'admin';
     await Promise.all([loadWorkflows(), loadJobs(), loadReferences()]);
+    if (location.hash === '#archive') { $('archive').scrollIntoView(); $('archive').focus({ preventScroll: true }); }
     if (location.hash === '#admin' && session.user.role === 'admin') openSettings();
     timer = setInterval(() => { if (!document.hidden && !offset) loadJobs(); }, 7000);
   } catch (error) { notice(error.message); }
