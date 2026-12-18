@@ -4,6 +4,11 @@ import { aiCopy } from './ai-copy.js';
 
 // Interface copy only. User-authored text, model output and terminal data are never translated.
 export const english = {
+  "操作指南": "Controls",
+  "WASD 移动，空格闪避，E 放绝技，Q 放剑阵。触屏可左手拖动、右手点按技能。": "Move with WASD, dodge with Space, use your skill with E and unleash your ultimate with Q. On touchscreens, drag on the left and tap skills on the right.",
+  "游戏为简体中文，进度保存在当前浏览器。可在游戏设置中导入或导出存档。": "The game is in Simplified Chinese. Progress stays in this browser. Import or export a save in game settings.",
+  "烬月行": "Ember Moon",
+  "御剑闯六关，随机搭配剑诀与法宝，挑战蚀月尊者。": "Choose sword arts and relics across six stages to defeat the Eclipse Lord.",
   "浮岛四季": "Floating island seasons",
   "四季浮岛、岛民共建、采集垂钓与云海航行。": "Seasonal floating islands, village building, gathering, fishing, and cloud-sea voyages.",
   "管理视频工作流与成员授权 →": "Manage video workflows and member access →",

@@ -16,6 +16,10 @@ const assets = [
   ['marked/lib/marked.esm.js', 'marked.esm.js'],
 ];
 for (const [source, target] of assets) await copyFile(path.join(root, 'node_modules', source), path.join(destination, target));
+// Ember Moon shares the spatial renderer. Resolve the addon's bare import
+// locally so the site needs neither import maps nor a third-party CDN.
+const geometry = await readFile(path.join(root, 'node_modules/three-spatial/examples/jsm/utils/BufferGeometryUtils.js'), 'utf8');
+await writeFile(path.join(destination, 'three-spatial-geometry.js'), geometry.replace("from 'three';", "from './three-spatial.module.js';"));
 const versions = {};
 // The .js suffix also works with the production Nginx JavaScript MIME map.
 const pdfDestination = path.join(destination, 'pdfjs');

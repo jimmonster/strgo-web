@@ -7,6 +7,7 @@
 | `content/app-registry.json` | 功能名称、ID、路径、分组、访问说明、画面编号、视觉变量 |
 | `src/hub/` | 门户、目录、空间详情、账号偏好、任务和作品页面 |
 | `src/panorama/` | `/360/` 全景浏览、本地/AI 作品导入，目录使用 S09 |
+| `src/ember-moon/` | S13 烬月行，路径 `/ember-moon/`，使用主站的 Three.js 空间渲染库和同源静态资源 |
 | `src/floating-island/` | `/floating-island/` 浮岛四季，目录使用 S11；原 HTML 的脚本和样式拆为本站静态资源，兼容生产 CSP，保留浏览器本地存档 |
 | `src/shared/site-navigation.js` / `.css` | 使用相同清单的内嵌应用切换器；独立 Shadow DOM、外部样式 |
 | `src/shared/theme.js`、`unified-theme.css` | 同源共享亮暗色偏好，以及各类页面、独立空间的控件与表面适配 |
@@ -15,6 +16,8 @@
 | `image_service/hub.py` | 当前用户的只读聚合索引，无新的业务数据库 |
 | `hub_build.py`、`build.py` | registry/tokens 生成、路由输出、版本摘要、经典版保留 |
 | `scripts/sync-hub-docs.py` | 从注册表生成可审阅的功能表和视觉变量表 |
+
+烬月行通过 `/#spaces` 和 `/#space-ember-moon` 进入。入口名称和说明支持五种语言，游戏内为简体中文。主菜单左上角返回网页实验。游戏使用 `ember-moon:v1` 保存浏览器本地进度，支持从原离线版导出 JSON 后在主菜单的「游戏设置 → 管理存档」导入。游戏无账号或后端依赖。图片采用 WebP，门户只加载小封面。字体许可随游戏放在 `assets/MaShanZheng-OFL.txt`，Three.js 许可由主站 vendor 构建提供。
 
 浮岛四季位于 `/floating-island/`，通过网页实验列表或名称、五语译名、路径搜索打开；页面左上角名称返回 `/hub/#spaces`。游戏脚本完整保留上传文件中的原始内容及 Three.js MIT 声明，样式拆分为本地 CSS，不放宽生产 CSP。存档继续由原游戏保存在当前浏览器中。
 

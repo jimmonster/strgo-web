@@ -14,7 +14,7 @@ from content_build import load_content, render_spaces, render_projects, render_a
 
 ROOT = Path(__file__).resolve().parent
 VENDORS = ('gsap.min.js', 'ScrollTrigger.min.js', 'lenis.min.js', 'confetti.min.js', 'three.module.js',
-           'three-spatial.module.js', 'three.core.js', 'spark.module.js',
+           'three-spatial.module.js', 'three.core.js', 'three-spatial-geometry.js', 'spark.module.js',
            'marked.esm.js', 'pdfjs/pdf.js', 'pdfjs/pdf.worker.js')
 
 def validate(config):
@@ -128,7 +128,7 @@ def build(config_path=ROOT / 'site.json', output=ROOT / 'dist', scheme=None, req
     digest = hashlib.sha256(compiled.encode())
     digest.update(Path(content_path).read_bytes())
     digest.update((ROOT / 'content/app-registry.json').read_bytes())
-    for directory in ('hub', 'shared', 'panorama', 'floating-island'):
+    for directory in ('hub', 'shared', 'panorama', 'floating-island', 'ember-moon'):
         for asset in sorted((ROOT / 'src' / directory).rglob('*')):
             if asset.is_file(): digest.update(asset.read_bytes())
     digest.update(json.dumps(config, ensure_ascii=False, sort_keys=True).encode())
@@ -286,16 +286,17 @@ def build(config_path=ROOT / 'site.json', output=ROOT / 'dist', scheme=None, req
     shutil.copytree(ROOT / 'src/video', output / 'video', dirs_exist_ok=True)
     video_page = output / 'video/index.html'
     video_page.write_text(re.sub(r'\{\{([a-z_]+)\}\}', replace, video_page.read_text(encoding='utf-8')), encoding='utf-8')
-    island_output = output / 'floating-island'
-    if island_output.exists(): shutil.rmtree(island_output)
-    shutil.copytree(ROOT / 'src/floating-island', island_output)
-    island_page = island_output / 'index.html'
-    island_page.write_text(re.sub(r'\{\{([a-z_]+)\}\}', replace, island_page.read_text(encoding='utf-8')), encoding='utf-8')
+    for name in ('floating-island', 'ember-moon'):
+        destination = output / name
+        if destination.exists(): shutil.rmtree(destination)
+        shutil.copytree(ROOT / 'src' / name, destination)
+        page = destination / 'index.html'
+        page.write_text(re.sub(r'\{\{([a-z_]+)\}\}', replace, page.read_text(encoding='utf-8')), encoding='utf-8')
     # The registry supplies both the portal and the shared application switcher.
     from hub_build import build_hub
     build_hub(ROOT, output, config, context, replace)
     (output / 'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {origin}/sitemap.xml\n', encoding='utf-8')
-    public_paths = ['/', '/hub/', '/classic/', '/360/', '/home/', '/dance/', '/nexus/', '/terminal', '/floating-island/',
+    public_paths = ['/', '/hub/', '/classic/', '/360/', '/home/', '/dance/', '/nexus/', '/terminal', '/floating-island/', '/ember-moon/',
                     '/polyverse/', '/meow/', '/swarmera/', '/swarmera/survival/', *dream_paths, *content_paths]
     sitemap_entries = ''.join(f'<url><loc>{html.escape(origin + path)}</loc></url>' for path in public_paths)
     (output / 'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?>\n'

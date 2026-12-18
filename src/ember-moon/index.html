@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#07161e">
+<meta name="description" content="御剑闯过六处秘境，随机搭配剑诀和法宝，挑战蚀月尊者。中文单人 3D 肉鸽游戏，进度保存在浏览器中。">
+<title>烬月行 · Ember Moon · STRGO</title>
+<link rel="canonical" href="{{origin}}/ember-moon/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%230c2027'/%3E%3Cpath d='M45 6A27 27 0 1 0 58 44A25 25 0 0 1 45 6Z' fill='%23f5ce84'/%3E%3Cpath d='m41 10 3 13 11 4-11 3-3 13-4-13-11-3 11-4Z' fill='%23ee613c'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./style.css?v={{asset_version}}">
+</head>
+<body class="home">
+<main id="stage" aria-label="烬月行">
+  <canvas id="world" aria-label="3D 战斗场景"></canvas>
+  <canvas id="overlay" aria-hidden="true"></canvas>
+  <div id="cover" aria-hidden="true"></div>
+  <div id="coverShade" aria-hidden="true"></div>
+  <canvas id="wind" aria-hidden="true"></canvas>
+  <section id="title" aria-label="主菜单">
+    <div class="portalTools">
+      <a href="/#spaces" aria-label="返回网页实验"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>网页实验</a>
+      <strgo-navigation data-shortcuts="off"></strgo-navigation>
+    </div>
+    <div class="moonscript">
+      <div class="logo">
+        <h1><img src="./assets/title.webp" alt="烬月行" draggable="false"></h1>
+        <span class="signet" aria-hidden="true">剑<br>心</span>
+      </div>
+      <div class="english" aria-hidden="true"></div>
+    </div>
+    <nav id="homeMenu" aria-label="游戏菜单"></nav>
+    <div id="homeTools"></div>
+    <div id="footHelp"></div>
+    <button id="quickHelp" class="link" data-action="guide"></button>
+  </section>
+  <section id="hud" aria-label="战斗信息"></section>
+  <div id="banner" aria-live="polite"></div>
+  <div id="toast" role="status"></div>
+  <div id="modal"></div>
+  <div id="loading" hidden><span></span><b>入境</b></div>
+  <div id="problem" hidden><div><h2>暂时无法进入秘境</h2><p id="problemText">请用支持 WebGL 2 的浏览器打开，并启用图形加速。</p><button class="flatBtn" data-action="dismiss">返回主菜单</button></div></div>
+</main>
+<noscript>请启用 JavaScript 后重新打开《烬月行》。</noscript>
+<script type="module" src="./main.js?v={{asset_version}}"></script>
+</body>
+</html>

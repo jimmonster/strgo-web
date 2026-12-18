@@ -23,7 +23,7 @@ class HubBuildTests(unittest.TestCase):
             classic = (output / 'classic/index.html').read_text()
             self.assertIn('floating-navbar', classic)
             self.assertIn('/hub/', classic)
-            for route in ['hub', 'classic', 'ai/tasks', 'ai/assets', 'home', 'dance', 'nexus', 'terminal', 'floating-island']:
+            for route in ['hub', 'classic', 'ai/tasks', 'ai/assets', 'home', 'dance', 'nexus', 'terminal', 'floating-island', 'ember-moon']:
                 self.assertTrue((output / route / 'index.html').is_file())
             self.assertNotIn('="./assets/', (output / 'classic/index.html').read_text())
             for route in ['hub', 'ai/tasks', 'ai/assets']:
@@ -38,8 +38,20 @@ class HubBuildTests(unittest.TestCase):
             sitemap = ET.parse(output / 'sitemap.xml')
             urls = [element.text for element in sitemap.iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
             self.assertEqual(len(urls), len(set(urls)))
-            for route in ('/polyverse/', '/meow/', '/swarmera/', '/swarmera/survival/', '/floating-island/'):
+            for route in ('/polyverse/', '/meow/', '/swarmera/', '/swarmera/survival/', '/floating-island/', '/ember-moon/'):
                 self.assertIn('https://strgo.com' + route, urls)
+            self.assertEqual('/ember-moon/', next(e for e in registry['entries'] if e['id'] == 'S13')['route'])
+            game = (output / 'ember-moon/index.html').read_text(encoding='utf-8')
+            self.assertIn('data-strgo-ui="experience"', game)
+            self.assertIn('href="/#spaces"', game)
+            self.assertIn('rel="canonical" href="https://strgo.com/ember-moon/"', game)
+            self.assertNotRegex(game, r'<style|<script>| style=|\{\{')
+            self.assertEqual(game.count('<strgo-navigation'), 1)
+            self.assertEqual(game.count('/shared/site-navigation.js'), 1)
+            for asset in ('main.js', 'style.css', 'game.js', 'assets/ink.woff2', 'assets/card.webp',
+                          'assets/moon.webp', 'assets/title.webp', 'assets/relics.webp', 'assets/MaShanZheng-OFL.txt'):
+                self.assertTrue((output / 'ember-moon' / asset).is_file(), asset)
+            self.assertNotIn('window.__test', (output / 'ember-moon/main.js').read_text(encoding='utf-8'))
             island = (output / 'floating-island/index.html').read_text(encoding='utf-8')
             self.assertIn('data-strgo-ui="experience"', island)
             self.assertIn('href="/hub/#spaces"', island)

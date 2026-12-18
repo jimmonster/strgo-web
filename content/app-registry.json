@@ -229,6 +229,18 @@
       "keywords": "小游戏 种田 钓鱼 建造 小岛 game"
     },
     {
+      "id": "S13",
+      "name": "烬月行",
+      "en": "EMBER MOON",
+      "group": "网页实验",
+      "route": "/ember-moon/",
+      "description": "御剑闯六关，随机搭配剑诀与法宝，挑战蚀月尊者。",
+      "type": "ember-moon",
+      "access": "本地体验",
+      "symbol": "☾",
+      "keywords": "国风 武侠 仙侠 3D 肉鸽 肉鸽游戏 小游戏 飞剑 御剑 roguelike roguelite game jinyuexing"
+    },
+    {
       "id": "N01",
       "name": "交流社区",
       "en": "COMMUNITY",

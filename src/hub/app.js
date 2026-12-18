@@ -157,7 +157,23 @@ function spaces() {
   main.innerHTML = heading('P08', '网页实验', '交互场景、小游戏与网页原型。')
     + orderNotice() + `<div class="list-toolbar"><div>${sortToggle()}</div></div>${sorting ? '<p class="sort-hint">拖动卡片或使用上移、下移调整顺序。</p>' : ''}<div class="space-grid" data-sort-list>${sortedItems(E.filter(isExperiment), spaceCard)}</div>`;
 }
-function space(t){const e=get(t);if(!e){go('spaces');return}main.innerHTML=heading('P08',e.name,e.description)+`<div class="space-card large-space"><div class="space-art">${art(t)}</div></div><div class="section two-col"><div class="panel"><h2>开始体验</h2><div class="row-actions">${ext(e,'直接进入 ↗')}<button data-fav="${e.id}">${state.favs.includes(e.id)?'已收藏':'收藏空间'}</button><a href="${isExperiment(e) ? '#spaces' : '#hub'}">${isExperiment(e) ? '返回网页实验' : '返回主页'}</a></div></div><div class="panel"><h3>继续探索</h3><p class="prompt-note">从此处切换世界。各场景保留原有视角、动效与性能控制。</p>${t==='dreams'?'<div class="subroutes">'+Array.from({length:8},(_,i)=>`<a href="/dreams/0${i+1}/" >梦境 0${i+1} ↗</a>`).join('')+'</div>':''}<p class="fine">${['meow','swarmera'].includes(t)?'商品、购物清单、社区草稿与意向预约为本地体验，不代表真实交易或在线社区。':'支持原有独立路由；新导航不覆盖当前空间页面。'}</p></div></div>`}
+function space(t) {
+  const e = get(t);
+  if (!e) { go('spaces'); return; }
+  const details = t === 'ember-moon'
+    ? `<h3>操作指南</h3><p class="prompt-note">WASD 移动，空格闪避，E 放绝技，Q 放剑阵。触屏可左手拖动、右手点按技能。</p><p class="fine">游戏为简体中文，进度保存在当前浏览器。可在游戏设置中导入或导出存档。</p>`
+    : `<h3>继续探索</h3><p class="prompt-note">从此处切换世界。各场景保留原有视角、动效与性能控制。</p>${t==='dreams'?'<div class="subroutes">'+Array.from({length:8},(_,i)=>`<a href="/dreams/0${i+1}/" >梦境 0${i+1} ↗</a>`).join('')+'</div>':''}<p class="fine">${['meow','swarmera'].includes(t)?'商品、购物清单、社区草稿与意向预约为本地体验，不代表真实交易或在线社区。':'支持原有独立路由；新导航不覆盖当前空间页面。'}</p>`;
+  main.innerHTML = heading('P08', e.name, e.description) + `
+    <div class="space-card large-space"><div class="space-art">${art(t, 'large')}</div></div>
+    <div class="section two-col">
+      <div class="panel"><h2>开始体验</h2><div class="row-actions">
+        ${ext(e, '直接进入 ↗')}
+        <button data-fav="${e.id}">${state.favs.includes(e.id) ? '已收藏' : '收藏空间'}</button>
+        <a href="${isExperiment(e) ? '#spaces' : '#hub'}">${isExperiment(e) ? '返回网页实验' : '返回主页'}</a>
+      </div></div>
+      <div class="panel">${details}</div>
+    </div>`;
+}
 function search(){dialog('<h2 id="dialogTitle">今天想做什么？</h2><input id="globalSearch" class="wide-search" placeholder="试试“画图”“写歌”“查进度”" aria-label="快捷搜索"><div id="searchResults" class="modal-results"></div><p class="fine">↑ ↓ 选择 · Enter 打开 · Esc 关闭</p>');searchResults('')}
 function searchResults(q) {
   q = q.normalize('NFKC').trim();

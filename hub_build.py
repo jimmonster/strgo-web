@@ -74,7 +74,7 @@ def build_hub(root, output, config, context, replace):
         source = page.read_text(encoding='utf-8')
         route = page.relative_to(output).as_posix()
         tool = route.startswith(('ai/', 'admin/', 'forum/', 'image-playground/', 'local-studio/', 'video/'))
-        experience = route.startswith(('home/', 'dance/', 'dreams/', 'nexus/', 'archive/', '360/', 'floating-island/'))
+        experience = route.startswith(('home/', 'dance/', 'dreams/', 'nexus/', 'archive/', '360/', 'floating-island/', 'ember-moon/'))
         surface = 'tool' if tool else 'experience' if experience else 'hub' if route.startswith('hub/') or variant == 'hub' and route == 'index.html' else 'classic'
         product = route.split('/')[0] if '/' in route else ('hub' if surface == 'hub' else 'classic')
         product = {'360': 'panorama', 'image-playground': 'image', 'local-studio': 'workflow', 'projects': 'classic', 'updates': 'classic'}.get(product, product)
